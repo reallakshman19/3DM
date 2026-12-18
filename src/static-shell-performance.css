@@ -35,7 +35,8 @@
 
 #inputDrawer { scroll-padding-top: 8px; }
 #inputDrawer > #drawerSummaryCard.drawer-summary-card { display: none !important; }
-.workflow-drawer { display: grid; align-content: start; gap: 10px; }
+.workflow-drawer { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.workflow-drawer > * { flex: 0 0 auto; }
 .workflow-drawer-head { margin-bottom: 2px !important; }
 
 #inputDrawer .workflow-card,
@@ -71,10 +72,11 @@
 #inputDrawer > [data-input-root="persistent"] {
   display: grid !important;
   grid-template-rows: auto auto auto auto auto !important;
+  height: auto !important;
   min-height: 168px;
   max-height: none !important;
   overflow: visible !important;
-  contain: layout style;
+  contain: style;
 }
 
 #inputDrawer > .input-root-card[data-section="input"] > .workflow-card-hint,
@@ -131,7 +133,7 @@
   padding: 6px 10px;
   line-height: 1;
   border-radius: 9px;
-  flex: 1 1 0;
+  flex: 1 1 100%;
   min-width: 0;
 }
 
@@ -148,22 +150,25 @@
   display: flex !important;
   align-items: center;
   gap: 8px;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   margin: 0;
 }
 
 #inputDrawer > .input-root-card[data-section="input"] #loadUnifiedModelFileBtn,
 #inputDrawer > .input-root-card[data-section="input"] #loadSampleBtn,
+#inputDrawer > .input-root-card[data-section="input"] #loadUxmlSampleBtn,
 #inputDrawer > .input-root-card[data-section="input"] #loadManagedStageJsonSampleBtn,
 #inputDrawer > .input-root-card[data-section="input"] #clearBtn,
 #inputDrawer > [data-input-root="persistent"] #loadUnifiedModelFileBtn,
 #inputDrawer > [data-input-root="persistent"] #loadSampleBtn,
+#inputDrawer > [data-input-root="persistent"] #loadUxmlSampleBtn,
 #inputDrawer > [data-input-root="persistent"] #loadManagedStageJsonSampleBtn,
 #inputDrawer > [data-input-root="persistent"] #clearBtn,
 .workflow-primary-row > button {
   flex: 1 1 0;
   min-width: 0;
-  min-height: 32px;
+  height: auto;
+  min-height: 34px;
   padding: 6px 8px;
   white-space: nowrap;
   font-size: 11px;
@@ -171,10 +176,12 @@
 
 #inputDrawer > .input-root-card[data-section="input"] #loadUnifiedModelFileBtn span,
 #inputDrawer > .input-root-card[data-section="input"] #loadSampleBtn span,
+#inputDrawer > .input-root-card[data-section="input"] #loadUxmlSampleBtn span,
 #inputDrawer > .input-root-card[data-section="input"] #loadManagedStageJsonSampleBtn span,
 #inputDrawer > .input-root-card[data-section="input"] #clearBtn span,
 #inputDrawer > [data-input-root="persistent"] #loadUnifiedModelFileBtn span,
 #inputDrawer > [data-input-root="persistent"] #loadSampleBtn span,
+#inputDrawer > [data-input-root="persistent"] #loadUxmlSampleBtn span,
 #inputDrawer > [data-input-root="persistent"] #loadManagedStageJsonSampleBtn span,
 #inputDrawer > [data-input-root="persistent"] #clearBtn span,
 .workflow-primary-row > button span {

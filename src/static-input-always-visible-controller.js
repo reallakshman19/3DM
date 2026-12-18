@@ -131,7 +131,7 @@ function ensureInputHeading(section) {
 function ensureInputHint(section) {
   let hint = section.querySelector(':scope > .workflow-card-hint');
   if (!hint) { hint = document.createElement('p'); hint.className = 'workflow-card-hint'; insertAfter(section, ensureInputHeading(section), hint); }
-  if (!hint.textContent.trim() || /InputXML/i.test(hint.textContent)) hint.textContent = 'Choose a stagedJson file or load the bundled BM_CII stagedJson sample.';
+  if (!hint.textContent.trim() || /InputXML/i.test(hint.textContent)) hint.textContent = 'Choose a native UXML or stagedJson file, or load a sample.';
   return hint;
 }
 
@@ -171,12 +171,13 @@ function ensureFileDrop(section) {
   if (!input) { input = document.createElement('input'); input.type = 'file'; }
   input.id = 'xmlFile';
   input.type = 'file';
-  input.accept = '.json,.jscon,application/json';
+  input.accept = '.uxml,.uxml.json,.json,.jscon,application/xml,text/xml,application/json';
+  input.setAttribute('aria-label', 'Choose UXML or StagedJSON');
   if (input.parentElement !== fileDrop) fileDrop.prepend(input);
   if (!fileDrop.querySelector('i') && !fileDrop.querySelector('svg')) { const icon = document.createElement('i'); icon.setAttribute('data-lucide', 'upload'); fileDrop.appendChild(icon); }
   let label = fileDrop.querySelector('span');
   if (!label) { label = document.createElement('span'); fileDrop.appendChild(label); }
-  label.textContent = 'Choose stagedJson';
+  label.textContent = 'Choose UXML or StagedJSON';
   fileDrop.classList.add('input-file-drop-visible');
 
   let loadSampleBtn = document.getElementById('loadSampleBtn');
@@ -193,9 +194,25 @@ function ensureFileDrop(section) {
   loadSampleLabel.textContent = 'Load BM_CII st...';
   if (loadSampleBtn.parentElement !== container) container.appendChild(loadSampleBtn);
 
+  let loadUxmlSampleBtn = document.getElementById('loadUxmlSampleBtn');
+  if (!loadUxmlSampleBtn) {
+    loadUxmlSampleBtn = document.createElement('button');
+    loadUxmlSampleBtn.id = 'loadUxmlSampleBtn';
+  }
+  loadUxmlSampleBtn.type = 'button';
+  loadUxmlSampleBtn.className = 'ghost icon-text uxml-mock-sample-btn';
+  loadUxmlSampleBtn.title = 'Mock UXML: load and test bundled WT01_C2.uxml sample';
+  loadUxmlSampleBtn.setAttribute('aria-label', 'Mock UXML sample WT01_C2.uxml');
+  if (!loadUxmlSampleBtn.querySelector('i') && !loadUxmlSampleBtn.querySelector('svg')) { const icon = document.createElement('i'); icon.setAttribute('data-lucide', 'file-code-2'); loadUxmlSampleBtn.prepend(icon); }
+  let loadUxmlLabel = loadUxmlSampleBtn.querySelector('span');
+  if (!loadUxmlLabel) { loadUxmlLabel = document.createElement('span'); loadUxmlSampleBtn.appendChild(loadUxmlLabel); }
+  loadUxmlLabel.textContent = 'Mock UXML';
+  if (loadUxmlSampleBtn.parentElement !== container) container.appendChild(loadUxmlSampleBtn);
+
   revealElement(container);
   revealElement(fileDrop);
   revealElement(loadSampleBtn);
+  revealElement(loadUxmlSampleBtn);
   return fileDrop;
 }
 
@@ -225,20 +242,22 @@ function ensureButton(parent, id, className, iconName, text) {
 
 function normalizeInputControlLabels(section) {
   const fileDrop = section.querySelector('.file-drop');
-  if (fileDrop) fileDrop.querySelector('span') && (fileDrop.querySelector('span').textContent = 'Choose stagedJson');
+  if (fileDrop) fileDrop.querySelector('span') && (fileDrop.querySelector('span').textContent = 'Choose UXML or StagedJSON');
   const loadSampleBtn = document.getElementById('loadSampleBtn');
   if (loadSampleBtn) { loadSampleBtn.setAttribute('aria-label', 'Load BM_CII stagedJson sample'); loadSampleBtn.querySelector('span') && (loadSampleBtn.querySelector('span').textContent = 'Load BM_CII st...'); }
+  const loadUxmlSampleBtn = document.getElementById('loadUxmlSampleBtn');
+  if (loadUxmlSampleBtn) { loadUxmlSampleBtn.setAttribute('aria-label', 'Mock UXML sample WT01_C2.uxml'); loadUxmlSampleBtn.querySelector('span') && (loadUxmlSampleBtn.querySelector('span').textContent = 'Mock UXML'); }
   const closeInputBtn = document.getElementById('closeInputBtn');
   if (closeInputBtn) { closeInputBtn.hidden = true; closeInputBtn.setAttribute('aria-hidden', 'true'); closeInputBtn.tabIndex = -1; }
 }
 
 function normalizeWorkflowCopy() {
   const drawerHeadText = document.querySelector('#inputDrawer .drawer-head p');
-  if (drawerHeadText && /InputXML/i.test(drawerHeadText.textContent || '')) drawerHeadText.textContent = 'Load stagedJson, map supports, convert, then export GLB / RVM / ATT.';
+  if (drawerHeadText && /InputXML/i.test(drawerHeadText.textContent || '')) drawerHeadText.textContent = 'Load UXML or stagedJson, map supports, convert, then export RVM / ATT / Audit.';
   const hint = document.getElementById('workflowHint');
-  if (hint && /InputXML/i.test(hint.textContent || '')) hint.textContent = 'Load stagedJson or BM_CII stagedJson sample to begin.';
+  if (hint && /InputXML/i.test(hint.textContent || '')) hint.textContent = 'Choose UXML, stagedJson, or a sample to begin.';
   const canvasHint = document.getElementById('hint');
-  if (canvasHint && /InputXML/i.test(canvasHint.textContent || '')) canvasHint.textContent = 'Load stagedJson or BM_CII stagedJson sample to begin.';
+  if (canvasHint && /InputXML/i.test(canvasHint.textContent || '')) canvasHint.textContent = 'Choose UXML, stagedJson, or a sample to begin.';
 }
 
 function forceInputControlsExpanded(section) {
@@ -254,17 +273,15 @@ function forceInputControlsExpanded(section) {
 }
 
 function bindFileStatus() {
-  const input = document.getElementById('xmlFile');
-  const loadSampleBtn = document.getElementById('loadSampleBtn');
   updateStatusFromInput();
-  if (input && input.dataset.inputAlwaysVisibleBound !== '1') { input.dataset.inputAlwaysVisibleBound = '1'; input.addEventListener('change', updateStatusFromInput); }
-  if (loadSampleBtn && loadSampleBtn.dataset.inputAlwaysVisibleBound !== '1') { loadSampleBtn.dataset.inputAlwaysVisibleBound = '1'; loadSampleBtn.addEventListener('click', () => setTimeout(updateStatusFromInput, 0)); }
 }
 
 function updateStatusFromInput() {
+  const status = getStatusNode();
+  if (status?.dataset?.managedStatusOwner === 'controller') return;
   const input = document.getElementById('xmlFile');
   const file = input?.files?.[0] || null;
-  setStatus(file ? `File: ${file.name}` : 'No file chosen');
+  if (file) setStatus(`File: ${file.name}`);
 }
 function setStatus(text) { const status = getStatusNode(); if (status) status.textContent = text || 'No file chosen'; }
 function getStatusNode() { return document.getElementById('inputStatus') || document.getElementById('inputFileStatus'); }

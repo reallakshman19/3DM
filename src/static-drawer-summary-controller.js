@@ -30,7 +30,7 @@ function getSummaryCard() {
 
 function bindRefreshTriggers() {
   const ids = [
-    'xmlFile', 'loadSampleBtn', 'clearBtn', 'convertBtn',
+    'xmlFile', 'loadSampleBtn', 'loadUxmlSampleBtn', 'clearBtn', 'convertBtn',
     'downloadGlbBtn', 'downloadRvmBtn', 'downloadAttBtn', 'downloadAuditBtn',
     'previewGlbBtn', 'previewRvmBtn', 'selectedStatus', 'runtimeStatus'
   ];
@@ -52,6 +52,8 @@ function bindRefreshTriggers() {
     'viewer:conversion-started',
     'viewer:conversion-complete',
     'viewer:conversion-failed',
+    'viewer:uxml-loaded',
+    'viewer:managed-stage-json-loaded',
     'viewer:log-updated',
     '3dmarkup:log-updated'
   ].forEach((eventName) => {
@@ -83,12 +85,15 @@ function refreshDrawerSummary(source = 'manual') {
 }
 
 function inputState() {
+  const uiApi = window.__3D_MARKUP_MANAGED_STAGE_JSON_UI__;
+  const activeName = uiApi?.getActiveSourceName?.() || '';
+  if (activeName) return { state: 'ok', text: activeName };
   const fileInput = document.getElementById('xmlFile');
   const hasFile = Boolean(fileInput?.files?.length);
   const logText = logTextValue();
-  const sampleLoaded = /sample|BM_CII|loaded/i.test(logText) && !/clear/i.test(logText.slice(-180));
+  const sampleLoaded = /sample|BM_CII|WT01_C2|loaded/i.test(logText) && !/clear/i.test(logText.slice(-180));
   if (hasFile) return { state: 'ok', text: fileInput.files[0]?.name || 'File selected' };
-  if (sampleLoaded) return { state: 'ok', text: 'BM_CII sample' };
+  if (sampleLoaded) return { state: 'ok', text: 'Sample loaded' };
   return { state: 'idle', text: 'Waiting' };
 }
 

@@ -24,8 +24,9 @@ const MATERIALS = {
  */
 export function buildRvmExportModel(model, options) {
   const opts = options || {};
+  const isUxml = model?.sourceKind === 'UXML';
   const elementByNode = buildElementIndex(model);
-  const components = model.elements.map((element) => createComponentNode(element, elementByNode));
+  const components = model.elements.map((element) => createComponentNode(element, elementByNode, model));
   const supports = createSupportNodes(model, opts, elementByNode);
   const annotations = createAnnotationNodes(model, opts, elementByNode);
   const root = {
@@ -72,26 +73,30 @@ export function buildRvmExportModel(model, options) {
       annotationCount: annotations.length,
       primitiveCount: countPrimitives(root),
       targetViewer: 'Navisworks',
-      supportMode: opts.supportMode || 'compare',
-      supportMarkerPolicy: model.sourceKind === 'stagedJson' ? SUPPORT_MARKER_PRIMITIVE_POLICY_SCHEMA : ''
+      supportMode: isUxml ? 'uxml-actual' : (opts.supportMode || 'compare'),
+      supportMarkerPolicy: model.sourceKind === 'stagedJson' ? SUPPORT_MARKER_PRIMITIVE_POLICY_SCHEMA : '',
+      ...(isUxml && model.uxmlAudit ? { uxml: model.uxmlAudit } : {})
     }
   };
 }
 
 function createAnnotationNodes(model, options, elementByNode) {
   const nodes = [];
+  const isUxml = model?.sourceKind === 'UXML';
   if (options.nodeLabels !== false) {
     for (const node of model.nodes.values()) {
       const point = pointFromNode(node);
       const od = localOd(elementByNode, node.id);
+      const labelText = isUxml && node.displayNodeLabel ? String(node.displayNodeLabel) : `N${node.id}`;
       nodes.push({
         name: safeName(`NODE_LABEL_${node.id}`),
         material: MATERIALS.warning,
         attributes: {
           TYPE: 'NODE',
           NODE: node.id,
-          LABEL: `N${node.id}`,
-          SOURCE: 'InputXML',
+          LABEL: labelText,
+          SOURCE: isUxml ? 'UXML' : 'InputXML',
+          ...(isUxml && node.sourceAnchorId ? { SOURCE_ANCHOR_ID: node.sourceAnchorId } : {}),
           X: node.x,
           Y: node.y,
           Z: node.z
@@ -143,7 +148,10 @@ function createAnnotationNodes(model, options, elementByNode) {
   return nodes;
 }
 
-function createComponentNode(element, elementByNode) {
+function createComponentNode(element, elementByNode, model) {
+  if (model?.sourceKind === 'UXML') {
+    return createUxmlComponentNode(element, elementByNode);
+  }
   const fullStart = pointFromNode(element.from);
   const fullEnd = pointFromNode(element.to);
   const bore = positiveNumber(element.props.bore, 100);
@@ -198,6 +206,164 @@ function createComponentNode(element, elementByNode) {
     primitives,
     children: []
   };
+}
+
+function createUxmlComponentNode(element, elementByNode) {
+  const fullStart = pointFromNode(element.from);
+  const fullEnd = pointFromNode(element.to);
+  const fullDelta = sub(fullEnd, fullStart);
+  const fullLength = vecLength(fullDelta);
+
+  if (!(fullLength > 1e-6)) {
+    throw new Error(`Degenerate zero-length endpoints on UXML ${element.rawType || element.type} "${element.id}".`);
+  }
+
+  const verifiedOd = positiveOptional(element.props?.odMm) ?? positiveOptional(element.props?.nominalBoreMm);
+  if (!(verifiedOd > 0)) {
+    throw new Error(`Missing required physical outside diameter (odMm/bore) for UXML ${element.rawType || element.type} "${element.id}".`);
+  }
+
+  const radius = verifiedOd / 2;
+  const material = componentMaterial(element);
+  const rawType = String(element.rawType || element.type || '').toUpperCase();
+  const baseName = safeName(element.id);
+  const dir = normalize(fullDelta);
+  const primitives = [];
+
+  if (rawType === 'PIPE') {
+    primitives.push({
+      kind: 'cylinder',
+      name: `${baseName}_BODY`,
+      center: scale(add(fullStart, fullEnd), 0.5),
+      direction: dir,
+      radius,
+      length: fullLength,
+      material
+    });
+  } else if (rawType === 'REDUCER') {
+    const smallOd = positiveOptional(element.props?.smallOdMm);
+    if (smallOd && Math.abs(smallOd - verifiedOd) > 1e-3 && fullLength > 2e-6) {
+      const halfLen = fullLength / 2;
+      const mid = scale(add(fullStart, fullEnd), 0.5);
+      primitives.push({
+        kind: 'cylinder',
+        name: `${baseName}_LARGE_BODY`,
+        center: scale(add(fullStart, mid), 0.5),
+        direction: dir,
+        radius,
+        length: halfLen,
+        material
+      });
+      primitives.push({
+        kind: 'cylinder',
+        name: `${baseName}_SMALL_BODY`,
+        center: scale(add(mid, fullEnd), 0.5),
+        direction: dir,
+        radius: smallOd / 2,
+        length: halfLen,
+        material
+      });
+    } else {
+      primitives.push({
+        kind: 'cylinder',
+        name: `${baseName}_BODY`,
+        center: scale(add(fullStart, fullEnd), 0.5),
+        direction: dir,
+        radius,
+        length: fullLength,
+        material
+      });
+    }
+  } else if (rawType === 'FLANGE' && positiveOptional(element.props?.flangeThicknessMm) && element.props.flangeThicknessMm < fullLength - 1e-3) {
+    const t = element.props.flangeThicknessMm;
+    const hubLen = fullLength - t;
+    const hubOd = positiveOptional(element.props?.flangeHubBaseOdMm) ?? positiveOptional(element.props?.flangeHubEndOdMm) ?? verifiedOd;
+    const split = add(fullStart, scale(dir, hubLen));
+    primitives.push({
+      kind: 'cylinder',
+      name: `${baseName}_HUB`,
+      center: scale(add(fullStart, split), 0.5),
+      direction: dir,
+      radius: hubOd / 2,
+      length: hubLen,
+      material
+    });
+    primitives.push({
+      kind: 'cylinder',
+      name: `${baseName}_FLANGE_FACE`,
+      center: scale(add(split, fullEnd), 0.5),
+      direction: dir,
+      radius,
+      length: t,
+      material
+    });
+  } else if (rawType === 'TEE') {
+    primitives.push({
+      kind: 'cylinder',
+      name: `${baseName}_RUN_BODY`,
+      center: scale(add(fullStart, fullEnd), 0.5),
+      direction: dir,
+      radius,
+      length: fullLength,
+      material
+    });
+    const cp = Array.isArray(element.props?.cpPointMm) ? element.props.cpPointMm : null;
+    const bp = Array.isArray(element.props?.branchPointMm) ? element.props.branchPointMm : null;
+    if (cp && bp) {
+      const brDelta = sub(bp, cp);
+      const brLen = vecLength(brDelta);
+      if (brLen > 1e-6) {
+        const brOd = positiveOptional(element.props?.branchOdMm) ?? verifiedOd;
+        primitives.push({
+          kind: 'cylinder',
+          name: `${baseName}_BRANCH_BODY`,
+          center: scale(add(cp, bp), 0.5),
+          direction: normalize(brDelta),
+          radius: brOd / 2,
+          length: brLen,
+          material
+        });
+      }
+    }
+  } else if (isBendElement(element)) {
+    const bendPrimitives = bendSegmentPrimitives(element, elementByNode, radius);
+    if (bendPrimitives.length) {
+      primitives.push(...bendPrimitives);
+    } else {
+      primitives.push({
+        kind: 'cylinder',
+        name: `${baseName}_BODY`,
+        center: scale(add(fullStart, fullEnd), 0.5),
+        direction: dir,
+        radius,
+        length: fullLength,
+        material
+      });
+    }
+  } else {
+    primitives.push({
+      kind: 'cylinder',
+      name: `${baseName}_BODY`,
+      center: scale(add(fullStart, fullEnd), 0.5),
+      direction: dir,
+      radius,
+      length: fullLength,
+      material
+    });
+  }
+
+  return {
+    name: baseName,
+    material,
+    attributes: componentAttributes(element),
+    primitives,
+    children: []
+  };
+}
+
+function positiveOptional(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : null;
 }
 
 function trimmedElementEndpoints(element, elementByNode, pipeRadius, fullStart, fullEnd) {
@@ -289,6 +455,7 @@ function quadraticPoint(start, control, end, t) {
 
 function componentAttributes(element) {
   const p = element.props;
+  const isUxml = p.source === 'UXML';
   return {
     TYPE: 'COMPONENT',
     ID: p.id,
@@ -300,6 +467,24 @@ function componentAttributes(element) {
     FROM_NODE: p.fromNode,
     TO_NODE: p.toNode,
     BORE: p.bore,
+    ...(isUxml ? {
+      NOMINAL_BORE_MM: p.nominalBoreMm ?? 'N/A',
+      OD_MM: p.odMm ?? 'N/A',
+      OD_SOURCE: p.odSource || 'N/A',
+      SMALL_OD_MM: p.smallOdMm ?? 'N/A',
+      BRANCH_OD_MM: p.branchOdMm ?? 'N/A',
+      PIPELINE_REF: p.pipelineRef || 'N/A',
+      LINE_KEY: p.lineKey || 'N/A',
+      ROUTE_ID: p.routeId || 'N/A',
+      COMPONENT_ID: p.uxmlComponentId || p.id,
+      SEGMENT_ID: p.uxmlSegmentId || 'N/A',
+      SCHEDULE: p.schedule || 'N/A',
+      PIPING_CLASS: p.pipingClass || 'N/A',
+      SOURCE_UNIT_COORDS: p.sourceUnits?.coordinates || 'N/A',
+      SOURCE_UNIT_BORE: p.sourceUnits?.bore || 'N/A',
+      DISPLAY_FROM_NODE: element.from?.displayNodeLabel || p.fromNode,
+      DISPLAY_TO_NODE: element.to?.displayNodeLabel || p.toNode
+    } : {}),
     WALL_THICKNESS: resolvedValue(p.wallThickness),
     WALL_THICKNESS_SOURCE: resolvedSource(p.wallThickness),
     MATERIAL_THICKNESS: resolvedValue(p.materialThickness),
@@ -352,6 +537,14 @@ function createSupportNodes(model, options, elementByNode) {
 }
 
 function collectSupportRecords(model, options) {
+  if (model?.sourceKind === 'UXML') {
+    return (model.restraints || []).map((record) => ({
+      ...record,
+      sourceClass: 'ACTUAL',
+      source: 'UXML',
+      sourceMode: record.sourceMode || 'ACTUAL_UXML'
+    }));
+  }
   const mode = options.supportMode || 'compare';
   const actual = mode === 'inputxml-actual' || mode === 'compare'
     ? normalizeInputXmlRestraints(model).map((record) => ({ ...record, sourceClass: 'ACTUAL' }))
@@ -403,8 +596,8 @@ function supportPrimitives(model, record, elementByNode) {
   const node = nodePosition(model, record.node);
   if (!node) return [];
   const point = pointFromNode(node);
-  const tangent = normalize(localTangent(elementByNode, record.node));
-  const od = localOd(elementByNode, record.node);
+  const tangent = normalize(record.hostTangent || localTangent(elementByNode, record.node));
+  const od = positiveOptional(record.hostOdMm) ?? localOd(elementByNode, record.node);
   const contactRadius = od / 2;
   const visualLane = od * 2 / 3;
   const gap = Number.isFinite(record.gapMm) ? record.gapMm * 10 : 0;
@@ -461,10 +654,16 @@ function supportPrimitives(model, record, elementByNode) {
     return springWarningPrimitives(prefix, add(point, [0, -contactRadius - gap - symbolLength * 0.65, 0]), tangent, od, material);
   }
 
+  if (record.family === 'ANCHOR') {
+    const anchorExtent = Math.max(od * 0.55, 55);
+    return [boxPrimitive(`${prefix}_ANCHOR_BOX`, point, [anchorExtent, anchorExtent, anchorExtent], material)];
+  }
+
   return [boxPrimitive(`${prefix}_UNMAPPED_BOX`, add(point, [0, od, 0]), [od * 0.45, od * 0.45, od * 0.45], MATERIALS.warning)];
 }
 
 function supportAttributes(record, exportName) {
+  const isUxml = record.source === 'UXML';
   return {
     TYPE: 'SUPPORT_RESTRAINT',
     ID: exportName,
@@ -480,7 +679,16 @@ function supportAttributes(record, exportName) {
     SOURCE_NOTE_NAME: record.sourceNoteName || 'N/A',
     WARNING_TEXT: record.warningText || 'N/A',
     POPUP_REQUIRED: String(Boolean(record.popupRequired)),
-    TARGET_VIEWER: 'Navisworks'
+    TARGET_VIEWER: 'Navisworks',
+    ...(isUxml ? {
+      PHYSICAL_SUPPORT_ID: record.physicalSupportId || 'N/A',
+      COMPONENT_ID: record.componentId || 'N/A',
+      DISPLAY_NODE_LABEL: record.displayNodeLabel || record.node,
+      HOST_COMPONENT_ID: record.hostComponentId || 'N/A',
+      HOST_SEGMENT_ID: record.hostSegmentId || 'N/A',
+      HOST_STATION_MM: record.hostStationMm ?? 'N/A',
+      HOST_CONFIDENCE: record.hostConfidence || 'N/A'
+    } : {})
   };
 }
 
@@ -573,7 +781,7 @@ function localTangent(elementByNode, nodeId) {
 function localOd(elementByNode, nodeId) {
   const elements = elementByNode.get(String(Number(nodeId))) || [];
   if (!elements.length) return 100;
-  return positiveNumber(elements[0].props.bore, 100);
+  return positiveNumber(elements[0].props.odMm ?? elements[0].props.bore, 100);
 }
 
 function guideAxesForTangent(tangent) {

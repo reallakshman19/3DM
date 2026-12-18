@@ -1,0 +1,407 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { detectSourceType, parseMarkupSource } from '../src/source-parser.js';
+import { parseNativeUxmlXml, decodeXmlEntitiesOnce } from '../src/uxml-native-xml.js';
+import { convertInputXmlToRvmAtt } from '../src/rvm-converter.js';
+
+function escapeXml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function buildNativeUxmlXml({
+  schemaVersion = 'uxml-topology-v1',
+  profile = 'UXML-TOPOLOGY-FULL',
+  units = { coordinates: 'MM', bore: 'MM', length: 'MM', weight: 'KG', pressure: 'kPa', temperature: 'C', rotation: 'DEGREES' },
+  header = { projectId: 'TEST', modelId: 'M1', createdBy: 'piping-adapter', createdAt: '2026-12-18T00:00:00Z' },
+  adapter = { schema: 'piping-adapter/v1', importSessionId: '', idNamespace: 'CEG', datasetVersions: {} },
+  components = [],
+  anchors = [],
+  ports = [],
+  segments = [],
+  supports = [],
+  prolog = ''
+} = {}) {
+  const sec = (name, items) => {
+    if (!items.length) return `  <${name}>\n  </${name}>`;
+    return `  <${name}>\n${items.map((item) => `    <Item data="${escapeXml(JSON.stringify(item))}"/>`).join('\n')}\n  </${name}>`;
+  };
+  return [
+    prolog,
+    `<UXML schemaVersion="${escapeXml(schemaVersion)}" profile="${escapeXml(profile)}">`,
+    `  <Header data="${escapeXml(JSON.stringify(header))}"/>`,
+    `  <Units data="${escapeXml(JSON.stringify(units))}"/>`,
+    `  <Adapter data="${escapeXml(JSON.stringify(adapter))}"/>`,
+    '  <Sources></Sources>',
+    '  <Mappings></Mappings>',
+    '  <Pipelines></Pipelines>',
+    sec('Components', components),
+    sec('Anchors', anchors),
+    sec('Ports', ports),
+    sec('Segments', segments),
+    sec('Supports', supports),
+    '  <TopologyHints></TopologyHints>',
+    '  <RayEvidence></RayEvidence>',
+    '  <LossContract></LossContract>',
+    '  <Diagnostics></Diagnostics>',
+    '</UXML>'
+  ].filter(Boolean).join('\n');
+}
+
+function parseGlbBoundsAndVertices(glbBuffer) {
+  const view = new DataView(glbBuffer.buffer, glbBuffer.byteOffset, glbBuffer.byteLength);
+  const magic = view.getUint32(0, true);
+  assert.equal(magic, 0x46546c67, 'Expected glTF magic');
+  const jsonLen = view.getUint32(12, true);
+  const jsonType = view.getUint32(16, true);
+  assert.equal(jsonType, 0x4e4f534a, 'Expected JSON chunk');
+  const gltf = JSON.parse(glbBuffer.subarray(20, 20 + jsonLen).toString('utf8'));
+  const binHeaderOffset = 20 + jsonLen;
+  const binLen = view.getUint32(binHeaderOffset, true);
+  const binStart = binHeaderOffset + 8;
+  const bin = glbBuffer.subarray(binStart, binStart + binLen);
+
+  let min = [Infinity, Infinity, Infinity];
+  let max = [-Infinity, -Infinity, -Infinity];
+  for (const acc of gltf.accessors || []) {
+    if (acc.type !== 'VEC3' || !acc.min || !acc.max) continue;
+    // Note: accessor min/max here may be in local mesh space if node matrices exist; compute world points via node transforms below.
+  }
+
+  // Transform all POSITION vertices using node world matrices to verify exact world bounds.
+  const worldMin = [Infinity, Infinity, Infinity];
+  const worldMax = [-Infinity, -Infinity, -Infinity];
+  const matMul = (a, b) => {
+    const out = new Array(16).fill(0);
+    for (let col = 0; col < 4; col += 1) {
+      for (let row = 0; row < 4; row += 1) {
+        let sum = 0;
+        for (let k = 0; k < 4; k += 1) sum += a[k * 4 + row] * b[col * 4 + k];
+        out[col * 4 + row] = sum;
+      }
+    }
+    return out;
+  };
+  const nodeMatrix = (node) => {
+    if (node.matrix) return node.matrix;
+    const t = node.translation || [0, 0, 0];
+    const s = node.scale || [1, 1, 1];
+    const q = node.rotation || [0, 0, 0, 1];
+    const [x, y, z, w] = q;
+    const x2 = x + x; const y2 = y + y; const z2 = z + z;
+    const xx = x * x2; const xy = x * y2; const xz = x * z2;
+    const yy = y * y2; const yz = y * z2; const zz = z * z2;
+    const wx = w * x2; const wy = w * y2; const wz = w * z2;
+    return [
+      (1 - (yy + zz)) * s[0], (xy + wz) * s[0], (xz - wy) * s[0], 0,
+      (xy - wz) * s[1], (1 - (xx + zz)) * s[1], (yz + wx) * s[1], 0,
+      (xz + wy) * s[2], (yz - wx) * s[2], (1 - (xx + yy)) * s[2], 0,
+      t[0], t[1], t[2], 1
+    ];
+  };
+  const ident = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  const nodeTransforms = [];
+  const visit = (nodeIndex, parentMat) => {
+    const node = gltf.nodes[nodeIndex];
+    const m = matMul(parentMat, nodeMatrix(node));
+    nodeTransforms[nodeIndex] = { node, m };
+    for (const child of node.children || []) visit(child, m);
+  };
+  const scene = gltf.scenes?.[gltf.scene ?? 0];
+  for (const rootIdx of scene?.nodes || []) visit(rootIdx, ident);
+
+  for (const { node, m } of nodeTransforms.filter(Boolean)) {
+    if (node.mesh == null) continue;
+    const mesh = gltf.meshes[node.mesh];
+    for (const prim of mesh.primitives || []) {
+      const posAccIdx = prim.attributes?.POSITION;
+      if (posAccIdx == null) continue;
+      const acc = gltf.accessors[posAccIdx];
+      const bv = gltf.bufferViews[acc.bufferView];
+      const stride = bv.byteStride || 12;
+      const base = (bv.byteOffset || 0) + (acc.byteOffset || 0);
+      for (let i = 0; i < acc.count; i += 1) {
+        const off = base + i * stride;
+        const px = view.getFloat32(binStart + off, true);
+        const py = view.getFloat32(binStart + off + 4, true);
+        const pz = view.getFloat32(binStart + off + 8, true);
+        const wx = m[0] * px + m[4] * py + m[8] * pz + m[12];
+        const wy = m[1] * px + m[5] * py + m[9] * pz + m[13];
+        const wz = m[2] * px + m[6] * py + m[10] * pz + m[14];
+        if (wx < worldMin[0]) worldMin[0] = wx;
+        if (wy < worldMin[1]) worldMin[1] = wy;
+        if (wz < worldMin[2]) worldMin[2] = wz;
+        if (wx > worldMax[0]) worldMax[0] = wx;
+        if (wy > worldMax[1]) worldMax[1] = wy;
+        if (wz > worldMax[2]) worldMax[2] = wz;
+      }
+    }
+  }
+  return { gltf, worldMin, worldMax };
+}
+
+function approxEqual(a, b, tol, msg = '') {
+  assert.ok(Math.abs(a - b) <= tol, `${msg}: expected ${b} ± ${tol}, got ${a}`);
+}
+
+console.log('1) Testing content detection, BOM, XML prolog/comments, single-pass XML entity decoding...');
+{
+  assert.equal(decodeXmlEntitiesOnce('A &amp;quot; B &lt;tag&gt;'), 'A &quot; B <tag>', 'Single-pass entity decoding must not double-decode');
+
+  const bomXml = buildNativeUxmlXml({
+    prolog: '\uFEFF<?xml version="1.0" encoding="utf-8"?>\n<!-- leading comment -->',
+    components: [{
+      id: 'P1',
+      type: 'PIPE',
+      normalizedType: 'PIPE',
+      pipelineRef: 'L1',
+      bore: 200,
+      boreUnit: 'MM',
+      rawAttributes: { NOTE: 'A "quoted" & B <test>' },
+      derived: { engineeringGeometry: { odMm: 219.1, wallThicknessMm: 8.18 } },
+      anchorIds: ['A1', 'A2'],
+      segmentIds: ['S1']
+    }],
+    anchors: [
+      { id: 'A1', componentId: 'P1', role: 'EP1', point: { x: 0, y: 0, z: 0 } },
+      { id: 'A2', componentId: 'P1', role: 'EP2', point: { x: 1000, y: 0, z: 0 } }
+    ],
+    segments: [{ id: 'S1', componentId: 'P1', startAnchorId: 'A1', endAnchorId: 'A2', bore: 200, lengthUnit: 'MM' }]
+  });
+
+  // Content detection must win regardless of filename suffix.
+  assert.deepEqual(detectSourceType(bomXml, 'renamed.xml'), { kind: 'uxml', label: 'UXML', transport: 'xml' });
+  const parsed = parseNativeUxmlXml(bomXml);
+  assert.equal(parsed.components[0].rawAttributes.NOTE, 'A "quoted" & B <test>');
+
+  const m = parseMarkupSource(bomXml, { filename: 'renamed.xml' });
+  assert.equal(m.sourceKind, 'UXML');
+  assert.deepEqual([m.elements[0].from.x, m.elements[0].from.y, m.elements[0].from.z], [0, 0, 0], 'Explicit origin {0,0,0} preserved');
+  assert.equal(m.elements[0].props.odMm, 219.1);
+  assert.equal(m.elements[0].props.nominalBoreMm, 200);
+}
+
+console.log('2) Testing inch-unit normalization (100 in -> 2540 mm) & oblique nonzero-origin geometry...');
+{
+  // Inch-unit pipe: (10, 20, 30) in -> (110, 20, 30) in = 100 in run (= 2540 mm), explicit OD 8.625 in (= 219.075 mm), nominal bore 8 in (= 203.2 mm).
+  const inchXml = buildNativeUxmlXml({
+    units: { coordinates: 'IN', bore: 'IN', length: 'IN', rotation: 'DEGREES' },
+    components: [{
+      id: 'INCH_PIPE_1',
+      type: 'PIPE',
+      normalizedType: 'PIPE',
+      pipelineRef: 'INCH-LINE',
+      bore: 8,
+      boreUnit: 'IN',
+      rawAttributes: { od: 8.625, MATERIAL: 'A106-B' },
+      derived: { engineeringGeometry: { wallThicknessMm: 8.18 } },
+      anchorIds: ['A_START', 'A_END'],
+      portIds: ['P_1', 'P_2'],
+      segmentIds: ['SEG_1']
+    }],
+    anchors: [
+      { id: 'A_START', componentId: 'INCH_PIPE_1', role: 'EP1', point: { x: 10, y: 20, z: 30 } },
+      { id: 'A_END', componentId: 'INCH_PIPE_1', role: 'EP2', point: { x: 110, y: 20, z: 30 } }
+    ],
+    ports: [
+      { id: 'P_1', componentId: 'INCH_PIPE_1', anchorId: 'A_START', role: 'PIPE_END_1', bore: 8 },
+      { id: 'P_2', componentId: 'INCH_PIPE_1', anchorId: 'A_END', role: 'PIPE_END_2', bore: 8 }
+    ],
+    segments: [{ id: 'SEG_1', componentId: 'INCH_PIPE_1', startAnchorId: 'A_START', endAnchorId: 'A_END', length: 100, lengthUnit: 'IN' }]
+  });
+
+  const inchRes = convertInputXmlToRvmAtt(inchXml, { filename: 'inch_run.uxml', nodeLabels: false });
+  const el = inchRes.model.elements[0];
+  approxEqual(el.from.x, 254, 1e-6, '10 in -> 254 mm');
+  approxEqual(el.from.y, 508, 1e-6, '20 in -> 508 mm');
+  approxEqual(el.from.z, 762, 1e-6, '30 in -> 762 mm');
+  approxEqual(el.to.x, 2794, 1e-6, '110 in -> 2794 mm');
+  approxEqual(el.dx, 2540, 1e-6, '100 in run -> 2540 mm');
+  approxEqual(el.props.odMm, 219.075, 1e-6, '8.625 in OD -> 219.075 mm');
+  approxEqual(el.props.nominalBoreMm, 203.2, 1e-6, '8 in bore -> 203.2 mm');
+  assert.ok(inchRes.att.includes("OD_MM := '219.075'"), 'ATT records OD_MM');
+  assert.ok(inchRes.att.includes("NOMINAL_BORE_MM := '203.2'"), 'ATT keeps nominal bore distinct');
+  assert.ok(inchRes.att.includes("SOURCE_UNIT_COORDS := 'IN'"), 'ATT preserves original unit');
+
+  // Asymmetric nonzero-origin oblique pipe in MM
+  const p1 = { x: 1250, y: -750, z: 3400 };
+  const p2 = { x: 4650, y: 2150, z: 5800 };
+  const obliqueXml = buildNativeUxmlXml({
+    components: [{
+      id: 'OBLIQUE_PIPE',
+      type: 'PIPE',
+      normalizedType: 'PIPE',
+      pipelineRef: 'OBL-1',
+      bore: 300,
+      boreUnit: 'MM',
+      derived: { engineeringGeometry: { odMm: 323.9, wallThicknessMm: 9.53 } },
+      anchorIds: ['OB1', 'OB2'],
+      segmentIds: ['OB_SEG']
+    }],
+    anchors: [
+      { id: 'OB1', componentId: 'OBLIQUE_PIPE', role: 'EP1', point: p1 },
+      { id: 'OB2', componentId: 'OBLIQUE_PIPE', role: 'EP2', point: p2 }
+    ],
+    segments: [{ id: 'OB_SEG', componentId: 'OBLIQUE_PIPE', startAnchorId: 'OB1', endAnchorId: 'OB2', bore: 300, lengthUnit: 'MM' }]
+  });
+  const oblRes = convertInputXmlToRvmAtt(obliqueXml, { filename: 'oblique_run.uxml', nodeLabels: false });
+  assert.equal(oblRes.audit.componentCount, 1);
+
+  const rvmParserPath = 'C:/Users/reall/.gemini/antigravity/brain/ee86f186-3f35-4f38-8ec0-7c7dfc3fb7d9/scratch/tools/rvmparser.exe';
+  if (fs.existsSync(rvmParserPath)) {
+    const outDir = 'C:/Users/reall/.gemini/antigravity/brain/ee86f186-3f35-4f38-8ec0-7c7dfc3fb7d9/scratch/test-readback';
+    fs.mkdirSync(outDir, { recursive: true });
+
+    // Check inch_run in rvmparser
+    fs.writeFileSync(path.join(outDir, 'inch_run.rvm'), Buffer.from(inchRes.rvm));
+    fs.writeFileSync(path.join(outDir, 'inch_run.att'), inchRes.att, 'utf8');
+    execFileSync(rvmParserPath, [
+      '--tolerance=0.0005',
+      `--output-gltf=${path.join(outDir, 'inch_run.glb')}`,
+      '--output-gltf-center=false',
+      '--output-gltf-rotate-z-to-y=false',
+      `--output-json=${path.join(outDir, 'inch_run.json')}`,
+      path.join(outDir, 'inch_run.rvm'),
+      path.join(outDir, 'inch_run.att')
+    ]);
+    const inchGlb = parseGlbBoundsAndVertices(fs.readFileSync(path.join(outDir, 'inch_run.glb')));
+    const spanXMm = (inchGlb.worldMax[0] - inchGlb.worldMin[0]) * 1000;
+    const spanYMm = (inchGlb.worldMax[1] - inchGlb.worldMin[1]) * 1000;
+    const spanZMm = (inchGlb.worldMax[2] - inchGlb.worldMin[2]) * 1000;
+    approxEqual(inchGlb.worldMin[0] * 1000, 254, 1, 'rvmparser worldMin X (mm)');
+    approxEqual(inchGlb.worldMax[0] * 1000, 2794, 1, 'rvmparser worldMax X (mm)');
+    approxEqual(spanXMm, 2540, 1, '100 in run X extent in metres*1000');
+    approxEqual(spanYMm, 219.075, 1, 'OD diameter extent Y (mm)');
+    approxEqual(spanZMm, 219.075, 1, 'OD diameter extent Z (mm)');
+
+    // Check oblique_run in rvmparser (cyl axis delta = (3.4, 2.9, 2.4)m)
+    fs.writeFileSync(path.join(outDir, 'oblique_run.rvm'), Buffer.from(oblRes.rvm));
+    fs.writeFileSync(path.join(outDir, 'oblique_run.att'), oblRes.att, 'utf8');
+    execFileSync(rvmParserPath, [
+      '--tolerance=0.0005',
+      `--output-gltf=${path.join(outDir, 'oblique_run.glb')}`,
+      '--output-gltf-center=false',
+      '--output-gltf-rotate-z-to-y=false',
+      path.join(outDir, 'oblique_run.rvm'),
+      path.join(outDir, 'oblique_run.att')
+    ]);
+    const oblGlb = parseGlbBoundsAndVertices(fs.readFileSync(path.join(outDir, 'oblique_run.glb')));
+    const ux = 3400 / Math.hypot(3400, 2900, 2400);
+    const uy = 2900 / Math.hypot(3400, 2900, 2400);
+    const uz = 2400 / Math.hypot(3400, 2900, 2400);
+    const r = 323.9 / 2;
+    const expectedMinX = 1250 - r * Math.sqrt(1 - ux * ux);
+    const expectedMaxX = 4650 + r * Math.sqrt(1 - ux * ux);
+    const expectedMinY = -750 - r * Math.sqrt(1 - uy * uy);
+    const expectedMaxY = 2150 + r * Math.sqrt(1 - uy * uy);
+    const expectedMinZ = 3400 - r * Math.sqrt(1 - uz * uz);
+    const expectedMaxZ = 5800 + r * Math.sqrt(1 - uz * uz);
+    approxEqual(oblGlb.worldMin[0] * 1000, expectedMinX, 1.5, 'Oblique worldMin X');
+    approxEqual(oblGlb.worldMax[0] * 1000, expectedMaxX, 1.5, 'Oblique worldMax X');
+    approxEqual(oblGlb.worldMin[1] * 1000, expectedMinY, 1.5, 'Oblique worldMin Y');
+    approxEqual(oblGlb.worldMax[1] * 1000, expectedMaxY, 1.5, 'Oblique worldMax Y');
+    approxEqual(oblGlb.worldMin[2] * 1000, expectedMinZ, 1.5, 'Oblique worldMin Z');
+    approxEqual(oblGlb.worldMax[2] * 1000, expectedMaxZ, 1.5, 'Oblique worldMax Z');
+    console.log('   rvmparser v1.0.4 world-coordinate readback verified for inch + oblique runs!');
+  }
+}
+
+console.log('3) Testing repeated display node labels, branch topology, support reconciliation, and WT01_C2.uxml...');
+{
+  const branchXml = buildNativeUxmlXml({
+    components: [
+      { id: 'T1', type: 'TEE', normalizedType: 'TEE', pipelineRef: 'BR-1', bore: 200, branchBore: 100, derived: { engineeringGeometry: { odMm: 219.1, branchOdMm: 114.3 } }, anchorIds: ['T_EP1', 'T_CP', 'T_EP2', 'T_BP'], portIds: ['PT1', 'PT2', 'PTB'], segmentIds: ['ST1'] },
+      { id: 'P_BR', type: 'PIPE', normalizedType: 'PIPE', pipelineRef: 'BR-2', bore: 100, derived: { engineeringGeometry: { odMm: 114.3 } }, anchorIds: ['PB1', 'PB2'], portIds: ['PPB1', 'PPB2'], segmentIds: ['SPB'] },
+      { id: 'SUP_1', type: 'SUPPORT', normalizedType: 'SUPPORT', pipelineRef: 'BR-2', bore: 100, supportId: 'SUP_1:SUPPORT', anchorIds: ['A_SUP'], portIds: ['PSUP'], segmentIds: [] }
+    ],
+    anchors: [
+      { id: 'T_EP1', componentId: 'T1', role: 'EP1', nodeLabel: '100', point: { x: 0, y: 0, z: 0 } },
+      { id: 'T_CP', componentId: 'T1', role: 'CP', nodeLabel: '105', point: { x: 150, y: 0, z: 0 } },
+      { id: 'T_EP2', componentId: 'T1', role: 'EP2', nodeLabel: '100', point: { x: 300, y: 0, z: 0 } }, // REPEATED nodeLabel '100'
+      { id: 'T_BP', componentId: 'T1', role: 'BP', nodeLabel: '110', point: { x: 150, y: 120, z: 0 } },
+      { id: 'PB1', componentId: 'P_BR', role: 'EP1', point: { x: 150, y: 120, z: 0 } },
+      { id: 'PB2', componentId: 'P_BR', role: 'EP2', point: { x: 150, y: 1120, z: 0 } },
+      { id: 'A_SUP', componentId: 'SUP_1', role: 'SUPPORT_POINT', point: { x: 150, y: 620, z: 0 } }
+    ],
+    ports: [
+      { id: 'PT1', componentId: 'T1', anchorId: 'T_EP1', role: 'TEE_RUN_IN', connectsTo: 'ENDPOINT' },
+      { id: 'PT2', componentId: 'T1', anchorId: 'T_EP2', role: 'TEE_RUN_OUT', connectsTo: 'ENDPOINT' },
+      { id: 'PTB', componentId: 'T1', anchorId: 'T_BP', role: 'TEE_BRANCH_OUT', connectsTo: 'PPB1', connectionConfidence: 'EXPLICIT_ENGINEERING' },
+      { id: 'PPB1', componentId: 'P_BR', anchorId: 'PB1', role: 'PIPE_END_1', connectsTo: 'PTB', connectionConfidence: 'EXPLICIT_ENGINEERING' },
+      { id: 'PPB2', componentId: 'P_BR', anchorId: 'PB2', role: 'PIPE_END_2', connectsTo: 'ENDPOINT', connectionConfidence: 'ADVISORY' },
+      { id: 'PSUP', componentId: 'SUP_1', anchorId: 'A_SUP', role: 'SUPPORT_POINT' }
+    ],
+    segments: [
+      { id: 'ST1', componentId: 'T1', type: 'TEE_MAIN_RUN', startAnchorId: 'T_EP1', endAnchorId: 'T_EP2', bore: 200 },
+      { id: 'SPB', componentId: 'P_BR', type: 'PIPE_AXIS', startAnchorId: 'PB1', endAnchorId: 'PB2', bore: 100 }
+    ],
+    supports: [{
+      id: 'SUP_1:SUPPORT',
+      componentId: 'SUP_1',
+      supportAnchorId: 'A_SUP',
+      supportKind: 'REST',
+      hostCandidates: [{ componentId: 'P_BR', segmentId: 'SPB', stationMm: 500, distanceMm: 0, confidence: 'EXPLICIT_ENGINEERING' }],
+      restraint: { kind: 'REST', frame: 'GLOBAL', direction: 'Z', unilateral: true, gap: null, additionalRestraints: [{ kind: 'GUIDE', frame: 'PIPE', direction: 'LATERAL', unilateral: false, gap: 4 }] }
+    }]
+  });
+
+  const res = convertInputXmlToRvmAtt(branchXml, { filename: 'branch_repeat_label.uxml' });
+  const tee = res.model.elements.find((e) => e.id === 'T1');
+  assert.notEqual(tee.fromNode, tee.toNode, 'Distinct anchors with repeated nodeLabel must have distinct internal node keys');
+  assert.equal(tee.from.x, 0);
+  assert.equal(tee.to.x, 300);
+  assert.equal(res.audit.uxml.physicalSupportCount, 1, 'Support in both Components & Supports must reconcile to 1');
+  assert.equal(res.audit.uxml.restraintCount, 2, 'Primary REST + additional GUIDE = 2 restraint records');
+  assert.ok(res.att.includes("HOST_COMPONENT_ID := 'P_BR'"), 'ATT carries explicit support host ID');
+  assert.ok(res.att.includes("GAP_MM := '4'"), 'ATT carries additional restraint gap');
+
+  // Verify bundled WT01_C2.uxml full conversion & CAD-editor source.uxml intake
+  const wtRaw = fs.readFileSync('samples/WT01_C2.uxml', 'utf8');
+  const wtRes = convertInputXmlToRvmAtt(wtRaw, { filename: 'WT01_C2.uxml' });
+  assert.equal(wtRes.audit.componentCount, 21);
+  assert.equal(wtRes.audit.supportCount, 12);
+  assert.equal(wtRes.audit.uxml.physicalSupportCount, 11);
+  assert.equal(wtRes.audit.uxml.omittedItems.length, 4);
+  assert.equal(wtRes.audit.navisworks.recommendedBaseName, 'WT01_C2');
+}
+
+console.log('4) Testing negative & fail-closed guards (malformed XML, DTD/ENTITY, bad schema/units, missing anchor/OD/zero-length)...');
+{
+  assert.throws(() => parseMarkupSource('<UXML schemaVersion="uxml-topology-v1"><Components><broken/></Components>', { filename: 'm.uxml' }), /unsupported section|unclosed|unexpected/i);
+  assert.throws(() => parseMarkupSource('<!DOCTYPE uxml SYSTEM "http://evil"><UXML schemaVersion="uxml-topology-v1" profile="UXML-TOPOLOGY-FULL"></UXML>', { filename: 'dtd.uxml' }), /DTD|DOCTYPE|forbidden/i);
+  assert.throws(() => parseMarkupSource('<?xml version="1.0"?><!ENTITY xxe SYSTEM "file:///x"><UXML schemaVersion="uxml-topology-v1" profile="UXML-TOPOLOGY-FULL"></UXML>', { filename: 'ent.uxml' }), /ENTITY|forbidden/i);
+  assert.throws(() => parseMarkupSource(buildNativeUxmlXml({ schemaVersion: 'uxml-v99' }), { filename: 'bad_schema.uxml' }), /Unsupported UXML schemaVersion/i);
+  assert.throws(() => parseMarkupSource(buildNativeUxmlXml({ profile: 'UXML-MINIMAL' }), { filename: 'bad_profile.uxml' }), /Unsupported UXML profile/i);
+  assert.throws(() => parseMarkupSource(buildNativeUxmlXml({ units: { coordinates: 'FURLONG', bore: 'MM', length: 'MM' } }), { filename: 'bad_unit.uxml' }), /Unsupported unit "FURLONG"/i);
+  assert.throws(() => parseMarkupSource(buildNativeUxmlXml({
+    components: [{ id: 'P1', type: 'PIPE', bore: 200, segmentIds: ['S1'] }],
+    anchors: [{ id: 'A1', componentId: 'P1', point: { x: 0, y: 0, z: 0 } }],
+    segments: [{ id: 'S1', componentId: 'P1', startAnchorId: 'A1', endAnchorId: 'MISSING_A2' }]
+  }), { filename: 'missing_anchor.uxml' }), /missing END anchor|MISSING_A2/i);
+
+  assert.throws(() => parseMarkupSource(buildNativeUxmlXml({
+    components: [{ id: 'P1', type: 'PIPE', bore: 200, segmentIds: ['S1'] }],
+    anchors: [{ id: 'A1', componentId: 'P1', point: null }, { id: 'A2', componentId: 'P1', point: { x: 100, y: 0, z: 0 } }],
+    segments: [{ id: 'S1', componentId: 'P1', startAnchorId: 'A1', endAnchorId: 'A2' }]
+  }), { filename: 'null_point.uxml' }), /Missing or invalid coordinates/i);
+
+  assert.throws(() => convertInputXmlToRvmAtt(buildNativeUxmlXml({
+    components: [{ id: 'P_ZERO', type: 'PIPE', bore: 200, derived: { engineeringGeometry: { odMm: 219.1 } }, segmentIds: ['S1'] }],
+    anchors: [{ id: 'A1', point: { x: 100, y: 0, z: 0 } }, { id: 'A2', point: { x: 100, y: 0, z: 0 } }],
+    segments: [{ id: 'S1', componentId: 'P_ZERO', startAnchorId: 'A1', endAnchorId: 'A2' }]
+  }), { filename: 'zero_len.uxml' }), /Degenerate zero-length endpoints/i);
+
+  assert.throws(() => convertInputXmlToRvmAtt(buildNativeUxmlXml({
+    components: [{ id: 'P_NODIM', type: 'PIPE', bore: null, derived: { engineeringGeometry: {} }, segmentIds: ['S1'] }],
+    anchors: [{ id: 'A1', point: { x: 0, y: 0, z: 0 } }, { id: 'A2', point: { x: 1000, y: 0, z: 0 } }],
+    segments: [{ id: 'S1', componentId: 'P_NODIM', startAnchorId: 'A1', endAnchorId: 'A2' }]
+  }), { filename: 'no_od.uxml' }), /Missing required physical outside diameter/i);
+}
+
+console.log('✅ All native UXML import, unit, topology, negative guard, and RVM+ATT export tests passed.');

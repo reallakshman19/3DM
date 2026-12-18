@@ -24,6 +24,16 @@ export function applyRvmCatalogueExportParity(exportModel, model, options = {}) 
     return exportModel;
   }
 
+  if (model.sourceKind === 'UXML') {
+    // Preserve explicit CAD-published UXML fitting dimensions (flangeOdMm, reducerSmallOdMm, etc.) instead of proportional fallback.
+    exportModel.audit = {
+      ...(exportModel.audit || {}),
+      rvmCatalogueParitySkipped: true,
+      rvmCatalogueParitySkipReason: 'UXML fittings retain exact CAD-published physical dimensions rather than proportional legacy catalogue fallbacks.'
+    };
+    return exportModel;
+  }
+
   const plant = findChild(exportModel.root, 'PLANT_GEOMETRY');
   if (!plant || !Array.isArray(plant.children)) return exportModel;
 
@@ -75,7 +85,7 @@ function buildCatalogueBundleForElement(element, node, options) {
   const length = vecLength(sub(endpoints.end, endpoints.start));
   if (!(length > 1e-6)) return null;
 
-  const pipeRadius = Math.max(positiveNumber(element.props?.bore, 100) / 2, 1);
+  const pipeRadius = Math.max(positiveNumber(element.props?.odMm ?? element.props?.bore, 100) / 2, 1);
   return buildRvmValveFlangeCatalogueExport(
     element,
     { length, pipeRadius },

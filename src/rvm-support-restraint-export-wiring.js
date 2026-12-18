@@ -26,6 +26,7 @@ export function applySupportRestraintCatalogueExportParity(exportModel, model, o
   }
 
   const elementByNode = buildElementIndex(model);
+  const supportRecordByNode = buildSupportRecordIndex(model);
   const supportGroup = findNode(root, (node) => node.attributes?.ROLE === 'SUPPORTS_RESTRAINTS');
   const supportNodes = (supportGroup?.children || []).filter((node) => node.attributes?.TYPE === 'SUPPORT_RESTRAINT');
   let rewrittenNodes = 0;
@@ -56,10 +57,13 @@ export function applySupportRestraintCatalogueExportParity(exportModel, model, o
       sourceNoteName: attrs.SOURCE_NOTE_NAME,
       material: supportNode.material
     };
+    const matchedRecord = supportRecordByNode.get(String(attrs.ID || supportNode.name || ''))
+      || supportRecordByNode.get(`${attrs.NODE}:${attrs.FAMILY}:${attrs.SOURCE_NOTE_NAME}`)
+      || null;
     const primitives = buildSupportRestraintPrimitiveRecords(record, {
       point: pointFromNode(pointNode),
-      tangent: localTangent(elementByNode, nodeId),
-      od: localOd(elementByNode, nodeId),
+      tangent: matchedRecord?.hostTangent || localTangent(elementByNode, nodeId),
+      od: positiveNumber(matchedRecord?.hostOdMm, localOd(elementByNode, nodeId)),
       gapMm: record.gapMm,
       material: supportNode.material,
       sourceClass: attrs.SOURCE_CLASS,
@@ -89,6 +93,7 @@ export function applySupportRestraintCatalogueExportParity(exportModel, model, o
 
   exportModel.audit = {
     ...(exportModel.audit || {}),
+    primitiveCount: countPrimitives(root),
     supportCatalogueExportParity: rewrittenNodes > 0,
     supportCatalogueRewrittenNodeCount: rewrittenNodes,
     supportCataloguePrimitiveCount: rewrittenPrimitives,
@@ -100,6 +105,13 @@ export function applySupportRestraintCatalogueExportParity(exportModel, model, o
   };
 
   return exportModel;
+}
+
+function countPrimitives(node) {
+  if (!node) return 0;
+  let total = Array.isArray(node.primitives) ? node.primitives.length : 0;
+  for (const child of node.children || []) total += countPrimitives(child);
+  return total;
 }
 
 function findNode(node, predicate) {
@@ -143,7 +155,17 @@ function localTangent(elementByNode, nodeId) {
 function localOd(elementByNode, nodeId) {
   const elements = elementByNode.get(String(Number(nodeId))) || [];
   if (!elements.length) return 100;
-  return positiveNumber(elements[0].props?.bore, 100);
+  return positiveNumber(elements[0].props?.odMm ?? elements[0].props?.bore, 100);
+}
+
+function buildSupportRecordIndex(model) {
+  const index = new Map();
+  for (const r of model?.restraints || []) {
+    if (r?.id) index.set(String(r.id), r);
+    const key = `${r?.node}:${r?.family}:${r?.sourceNoteName || 'N/A'}`;
+    if (!index.has(key)) index.set(key, r);
+  }
+  return index;
 }
 
 function positiveNumber(value, fallback) {
