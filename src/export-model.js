@@ -1,4 +1,5 @@
 import { parseIsonoteExpectedRecords } from './parser.js?v=bust-cache-4';
+import { buildUxmlIsonoteMap } from './uxml-parser.js?v=bust-cache-4';
 import {
   SUPPORT_MARKER_PRIMITIVE_POLICY_SCHEMA,
   buildSupportMarkerRvmNode
@@ -8,6 +9,7 @@ const MATERIALS = {
   pipe: 12,
   rigid: 27,
   bend: 6,
+  valve: 7,
   rest: 6,
   guide: 17,
   lineStop: 19,
@@ -15,6 +17,18 @@ const MATERIALS = {
   spring: 31,
   warning: 11
 };
+
+const UXML_RVM_MATERIAL_COLORS = Object.freeze({
+  6: '#67d4ef',
+  7: '#21d4c4',
+  11: '#f8c34a',
+  12: '#f0f4f8',
+  17: '#18d5c0',
+  19: '#f2a93b',
+  22: '#f05ab9',
+  27: '#8fb2d8',
+  31: '#d273ff'
+});
 
 /**
  * Builds a renderer-neutral export tree from parsed InputXML.
@@ -25,10 +39,12 @@ const MATERIALS = {
 export function buildRvmExportModel(model, options) {
   const opts = options || {};
   const isUxml = model?.sourceKind === 'UXML';
+  const supportScale = normalizeSupportScale(opts.supportScale);
+  const normalizedOpts = { ...opts, supportScale };
   const elementByNode = buildElementIndex(model);
   const components = model.elements.map((element) => createComponentNode(element, elementByNode, model));
-  const supports = createSupportNodes(model, opts, elementByNode);
-  const annotations = createAnnotationNodes(model, opts, elementByNode);
+  const supports = createSupportNodes(model, normalizedOpts, elementByNode);
+  const annotations = createAnnotationNodes(model, normalizedOpts, elementByNode);
   const root = {
     name: 'INPUTXML_RVM_ROOT',
     material: MATERIALS.pipe,
@@ -67,12 +83,16 @@ export function buildRvmExportModel(model, options) {
 
   return {
     root,
+    ...(isUxml ? { rvmMaterialColors: UXML_RVM_MATERIAL_COLORS } : {}),
     audit: {
       componentCount: components.length,
       supportCount: supports.length,
       annotationCount: annotations.length,
+      isonoteBoardCount: annotations.filter((node) => node?.attributes?.TYPE === 'ISONOTE_NAME_PLATE').length,
       primitiveCount: countPrimitives(root),
       targetViewer: 'Navisworks',
+      supportScale,
+      overlayIsonote: isUxml ? Boolean(opts.overlayIsonote || String(opts.isonoteText || '').trim()) : Boolean(opts.isonoteBoards !== false),
       supportMode: isUxml ? 'uxml-actual' : (opts.supportMode || 'compare'),
       supportMarkerPolicy: model.sourceKind === 'stagedJson' ? SUPPORT_MARKER_PRIMITIVE_POLICY_SCHEMA : '',
       ...(isUxml && model.uxmlAudit ? { uxml: model.uxmlAudit } : {})
@@ -113,33 +133,82 @@ function createAnnotationNodes(model, options, elementByNode) {
     }
   }
 
-  if (options.isonoteBoards !== false) {
-    for (const [nodeId, note] of model.isonoteMap.entries()) {
+  const customText = String(options.isonoteText || '').trim();
+  const shouldEmitIsonotes = isUxml
+    ? ((options.overlayIsonote === true || Boolean(customText)) && options.isonoteBoards !== false)
+    : options.isonoteBoards !== false;
+
+  if (shouldEmitIsonotes) {
+    const sScale = normalizeSupportScale(options.supportScale);
+    const modelUp = resolveModelUpAxis(model);
+    const sourceEntries = isUxml
+      ? [...buildUxmlIsonoteMap(model, customText).entries()]
+      : [...(model.isonoteMap?.entries?.() || [])].map(([nodeId, note]) => [
+        nodeId,
+        { nodeId, text: String(note || ''), supportTag: '', displayNodeLabel: `N${nodeId}`, source: 'ISONOTE SIDELOAD' }
+      ]);
+
+    for (const [nodeId, entry] of sourceEntries) {
       const node = nodePosition(model, nodeId);
       if (!node) continue;
       const point = pointFromNode(node);
       const tangent = normalize(localTangent(elementByNode, nodeId));
-      const lateral = orthogonal(tangent);
+      const upDir = perpendicularUp(tangent, modelUp);
+      const rawLat = cross(tangent, upDir);
+      const lateral = vecLength(rawLat) > 1e-6 ? normalize(rawLat) : orthogonal(tangent);
       const od = localOd(elementByNode, nodeId);
-      const boardPos = add(add(point, scale(lateral, Math.max(od * 1.6, 170))), [0, Math.max(od * 1.1, 120), 0]);
+      const boardReach = isUxml ? Math.max(0.95, Math.min(sScale * 1.1, 1.85)) : 1;
+      const boardScale = isUxml ? Math.max(0.85, Math.min(Math.sqrt(sScale), 1.6)) : 1;
+      const boardPos = isUxml
+        ? add(add(point, scale(lateral, Math.max(od * 1.45, 165) * boardReach)), scale(upDir, Math.max(od * 1.4, 160) * boardReach))
+        : add(add(point, scale(lateral, Math.max(od * 1.6, 170))), [0, Math.max(od * 1.1, 120), 0]);
+      const noteText = entry.text || '';
+      const primitives = [{
+        kind: 'box',
+        name: safeName(`ISONOTE_BOARD_BOX_${nodeId}`),
+        center: boardPos,
+        direction: [0, 0, 1],
+        lengths: [
+          Math.max(od * 2.6, 260) * boardScale,
+          Math.max(od * 0.08, 8) * boardScale,
+          Math.max(od * 0.9, 95) * boardScale
+        ],
+        material: MATERIALS.warning
+      }];
+
+      if (isUxml || options.overlayIsonote === true) {
+        const stemVec = sub(boardPos, point);
+        const stemLen = vecLength(stemVec);
+        if (stemLen > 1e-3) {
+          primitives.push({
+            kind: 'cylinder',
+            name: safeName(`ISONOTE_CALLOUT_STEM_${nodeId}`),
+            center: scale(add(point, boardPos), 0.5),
+            direction: normalize(stemVec),
+            radius: Math.max(od * 0.032, 4.5) * Math.min(Math.max(sScale * 0.75, 0.75), 1.6),
+            length: stemLen,
+            material: MATERIALS.warning
+          });
+        }
+      }
+
       nodes.push({
         name: safeName(`ISONOTE_BOARD_NODE_${nodeId}`),
         material: MATERIALS.warning,
         attributes: {
           TYPE: 'ISONOTE_NAME_PLATE',
           NODE: String(Number(nodeId)),
-          SOURCE: 'ISONOTE SIDELOAD',
-          SOURCE_NOTE_NAME: note,
-          BOARD_TEXT: note
+          SOURCE: isUxml ? (entry.source || 'UXML_ISONOTE_OVERLAY') : 'ISONOTE SIDELOAD',
+          SOURCE_NOTE_NAME: entry.supportTag || noteText,
+          BOARD_TEXT: noteText,
+          ...(isUxml ? {
+            DISPLAY_NODE_LABEL: entry.displayNodeLabel || String(nodeId),
+            SUPPORT_TAG: entry.supportTag || 'N/A',
+            PHYSICAL_SUPPORT_ID: entry.physicalSupportId || 'N/A',
+            SUPPORT_SCALE: String(sScale)
+          } : {})
         },
-        primitives: [{
-          kind: 'box',
-          name: safeName(`ISONOTE_BOARD_BOX_${nodeId}`),
-          center: boardPos,
-          direction: [0, 0, 1],
-          lengths: [Math.max(od * 2.6, 260), Math.max(od * 0.08, 8), Math.max(od * 0.9, 95)],
-          material: MATERIALS.warning
-        }],
+        primitives,
         children: []
       });
     }
@@ -150,7 +219,7 @@ function createAnnotationNodes(model, options, elementByNode) {
 
 function createComponentNode(element, elementByNode, model) {
   if (model?.sourceKind === 'UXML') {
-    return createUxmlComponentNode(element, elementByNode);
+    return createUxmlComponentNode(element, elementByNode, model);
   }
   const fullStart = pointFromNode(element.from);
   const fullEnd = pointFromNode(element.to);
@@ -208,7 +277,7 @@ function createComponentNode(element, elementByNode, model) {
   };
 }
 
-function createUxmlComponentNode(element, elementByNode) {
+function createUxmlComponentNode(element, elementByNode, model) {
   const fullStart = pointFromNode(element.from);
   const fullEnd = pointFromNode(element.to);
   const fullDelta = sub(fullEnd, fullStart);
@@ -228,6 +297,7 @@ function createUxmlComponentNode(element, elementByNode) {
   const rawType = String(element.rawType || element.type || '').toUpperCase();
   const baseName = safeName(element.id);
   const dir = normalize(fullDelta);
+  const modelUp = resolveModelUpAxis(model);
   const primitives = [];
 
   if (rawType === 'PIPE') {
@@ -248,90 +318,63 @@ function createUxmlComponentNode(element, elementByNode) {
       material
     });
   } else if (rawType === 'REDUCER') {
-    const smallOd = positiveOptional(element.props?.smallOdMm);
-    if (smallOd && Math.abs(smallOd - verifiedOd) > 1e-3 && fullLength > 2e-6) {
-      const halfLen = fullLength / 2;
-      const mid = scale(add(fullStart, fullEnd), 0.5);
-      primitives.push({
-        kind: 'cylinder',
-        name: `${baseName}_LARGE_BODY`,
-        center: scale(add(fullStart, mid), 0.5),
-        direction: dir,
-        radius,
-        length: halfLen,
-        material
-      });
-      primitives.push({
-        kind: 'cylinder',
-        name: `${baseName}_SMALL_BODY`,
-        center: scale(add(mid, fullEnd), 0.5),
-        direction: dir,
-        radius: smallOd / 2,
-        length: halfLen,
-        material
-      });
-    } else {
-      primitives.push({
-        kind: 'cylinder',
-        name: `${baseName}_BODY`,
-        center: scale(add(fullStart, fullEnd), 0.5),
-        direction: dir,
-        radius,
-        length: fullLength,
-        material
-      });
-    }
-  } else if (rawType === 'FLANGE' && positiveOptional(element.props?.flangeThicknessMm) && element.props.flangeThicknessMm < fullLength - 1e-3) {
-    const t = element.props.flangeThicknessMm;
-    const hubLen = fullLength - t;
-    const hubOd = positiveOptional(element.props?.flangeHubBaseOdMm) ?? positiveOptional(element.props?.flangeHubEndOdMm) ?? verifiedOd;
-    const split = add(fullStart, scale(dir, hubLen));
-    primitives.push({
-      kind: 'cylinder',
-      name: `${baseName}_HUB`,
-      center: scale(add(fullStart, split), 0.5),
-      direction: dir,
-      radius: hubOd / 2,
-      length: hubLen,
-      material
-    });
-    primitives.push({
-      kind: 'cylinder',
-      name: `${baseName}_FLANGE_FACE`,
-      center: scale(add(split, fullEnd), 0.5),
-      direction: dir,
+    primitives.push(...uxmlReducerPrimitives({
+      baseName,
+      fullStart,
+      fullEnd,
+      dir,
+      fullLength,
       radius,
-      length: t,
+      element,
       material
-    });
+    }));
+  } else if (rawType === 'FLANGE') {
+    primitives.push(...uxmlFlangePrimitives({
+      baseName,
+      fullStart,
+      fullEnd,
+      dir,
+      fullLength,
+      radius,
+      element,
+      material,
+      modelUp
+    }));
   } else if (rawType === 'TEE') {
-    primitives.push({
-      kind: 'cylinder',
-      name: `${baseName}_RUN_BODY`,
-      center: scale(add(fullStart, fullEnd), 0.5),
-      direction: dir,
+    primitives.push(...uxmlTeePrimitives({
+      baseName,
+      fullStart,
+      fullEnd,
+      dir,
+      fullLength,
       radius,
-      length: fullLength,
+      verifiedOd,
+      element,
       material
-    });
-    const cp = Array.isArray(element.props?.cpPointMm) ? element.props.cpPointMm : null;
-    const bp = Array.isArray(element.props?.branchPointMm) ? element.props.branchPointMm : null;
-    if (cp && bp) {
-      const brDelta = sub(bp, cp);
-      const brLen = vecLength(brDelta);
-      if (brLen > 1e-6) {
-        const brOd = positiveOptional(element.props?.branchOdMm) ?? verifiedOd;
-        primitives.push({
-          kind: 'cylinder',
-          name: `${baseName}_BRANCH_BODY`,
-          center: scale(add(cp, bp), 0.5),
-          direction: normalize(brDelta),
-          radius: brOd / 2,
-          length: brLen,
-          material
-        });
-      }
-    }
+    }));
+  } else if (rawType === 'VALVE') {
+    primitives.push(...uxmlValvePrimitives({
+      baseName,
+      fullStart,
+      fullEnd,
+      dir,
+      fullLength,
+      radius,
+      element,
+      material,
+      modelUp
+    }));
+  } else if (rawType === 'OLET') {
+    primitives.push(...uxmlOletPrimitives({
+      baseName,
+      fullStart,
+      fullEnd,
+      dir,
+      fullLength,
+      radius,
+      element,
+      material
+    }));
   } else if (rawType === 'ELBOW' || isBendElement(element)) {
     const ep1 = Array.isArray(element.props?.ep1PointMm) ? element.props.ep1PointMm : fullStart;
     const cp = Array.isArray(element.props?.cpPointMm) ? element.props.cpPointMm : null;
@@ -376,6 +419,568 @@ function createUxmlComponentNode(element, elementByNode) {
     primitives,
     children: []
   };
+}
+
+function uxmlReducerPrimitives({ baseName, fullStart, fullEnd, dir, fullLength, radius, element, material }) {
+  const smallOd = positiveOptional(element.props?.smallOdMm);
+  if (smallOd && Math.abs(smallOd - radius * 2) > 1e-3 && fullLength > 2e-6) {
+    const startBore = parseBoreScalar(element.props?.startBore);
+    const endBore = parseBoreScalar(element.props?.endBore);
+    const isExpander = startBore && endBore && startBore < endBore;
+    const r1 = isExpander ? smallOd / 2 : radius;
+    const r2 = isExpander ? radius : smallOd / 2;
+    return [{
+      kind: 'snout',
+      name: `${baseName}_CONICAL_BODY`,
+      center: scale(add(fullStart, fullEnd), 0.5),
+      direction: dir,
+      radiusBottom: r1,
+      radiusTop: r2,
+      height: fullLength,
+      offsetX: 0,
+      offsetY: 0,
+      material
+    }];
+  }
+  return [{
+    kind: 'cylinder',
+    name: `${baseName}_BODY`,
+    center: scale(add(fullStart, fullEnd), 0.5),
+    direction: dir,
+    radius,
+    length: fullLength,
+    material
+  }];
+}
+
+function uxmlFlangePrimitives({ baseName, fullStart, fullEnd, dir, fullLength, radius, element, material, modelUp }) {
+  const rawPlateT = positiveOptional(element.props?.flangeThicknessMm);
+  const plateT = rawPlateT && rawPlateT < fullLength - 1e-3
+    ? rawPlateT
+    : (fullLength >= 18 ? clampVal(fullLength * 0.28, 8, fullLength * 0.65) : null);
+
+  if (!plateT) {
+    return [{
+      kind: 'cylinder',
+      name: `${baseName}_BODY`,
+      center: scale(add(fullStart, fullEnd), 0.5),
+      direction: dir,
+      radius,
+      length: fullLength,
+      material
+    }];
+  }
+
+  const primitives = [];
+  const matingFace = String(element.props?.flangeMatingFace || '').toUpperCase();
+  const matingAtStart = matingFace === 'EP1';
+  const hubBaseR = (positiveOptional(element.props?.flangeHubBaseOdMm) ?? Math.max(radius * 1.42, 1)) / 2;
+  const hubEndR = (positiveOptional(element.props?.flangeHubEndOdMm) ?? positiveOptional(element.props?.nominalBoreMm) ?? hubBaseR * 1.78) / 2;
+  const hubLen = Math.max(fullLength - plateT, 1e-3);
+  const rfLen = plateT > 6 ? clampVal(plateT * 0.14, 1.5, 4.5) : 0;
+  const rfRadius = clampVal(Math.max(hubBaseR * 1.06, radius * 0.80), hubBaseR, radius * 0.96);
+
+  const hubDir = matingAtStart ? sub([0, 0, 0], dir) : dir;
+  const plateStart = matingAtStart ? add(fullStart, scale(dir, rfLen)) : sub(fullEnd, scale(dir, plateT));
+  const plateEnd = matingAtStart ? add(fullStart, scale(dir, plateT)) : sub(fullEnd, scale(dir, rfLen));
+  const plateLen = Math.max(plateT - rfLen, 1);
+  const plateCenter = scale(add(plateStart, plateEnd), 0.5);
+
+  // Tapered weld-neck hub (snout Bottom is pipe weld end, Top is flange hub base)
+  if (matingAtStart) {
+    const hubStart = add(fullStart, scale(dir, plateT));
+    primitives.push({
+      kind: 'snout',
+      name: `${baseName}_WELD_NECK_HUB`,
+      center: scale(add(hubStart, fullEnd), 0.5),
+      direction: dir,
+      radiusBottom: hubBaseR,
+      radiusTop: hubEndR,
+      height: hubLen,
+      offsetX: 0,
+      offsetY: 0,
+      material
+    });
+  } else {
+    const hubEnd = sub(fullEnd, scale(dir, plateT));
+    primitives.push({
+      kind: 'snout',
+      name: `${baseName}_WELD_NECK_HUB`,
+      center: scale(add(fullStart, hubEnd), 0.5),
+      direction: dir,
+      radiusBottom: hubEndR,
+      radiusTop: hubBaseR,
+      height: hubLen,
+      offsetX: 0,
+      offsetY: 0,
+      material
+    });
+  }
+
+  primitives.push({
+    kind: 'cylinder',
+    name: `${baseName}_FLANGE_FACE`,
+    center: plateCenter,
+    direction: dir,
+    radius,
+    length: plateLen,
+    material
+  });
+
+  if (rfLen > 0) {
+    const rfCenter = matingAtStart
+      ? add(fullStart, scale(dir, rfLen / 2))
+      : sub(fullEnd, scale(dir, rfLen / 2));
+    primitives.push({
+      kind: 'cylinder',
+      name: `${baseName}_RAISED_FACE`,
+      center: rfCenter,
+      direction: dir,
+      radius: rfRadius,
+      length: rfLen,
+      material
+    });
+  }
+
+  const boltCount = Math.min(Math.max(Math.round(Number(element.props?.flangeBoltCount || 0)), 0), 24);
+  const boltCircleR = positiveOptional(element.props?.flangeBoltCircleMm)
+    ? element.props.flangeBoltCircleMm / 2
+    : (hubBaseR + radius) * 0.52;
+  if (boltCount >= 4 && boltCircleR > hubBaseR && boltCircleR < radius) {
+    const upRef = perpendicularUp(hubDir, modelUp);
+    const uAxis = upRef;
+    const vAxis = normalize(cross(dir, uAxis));
+    const boltHoleDia = positiveOptional(element.props?.flangeBoltHoleMm) ?? plateT * 0.78;
+    const boltDia = clampVal(Math.max(boltHoleDia, plateT * 1.12), 12, radius * 0.24);
+    for (let i = 0; i < boltCount; i += 1) {
+      const angle = (2 * Math.PI * i) / boltCount;
+      const offset = add(scale(uAxis, boltCircleR * Math.cos(angle)), scale(vAxis, boltCircleR * Math.sin(angle)));
+      primitives.push({
+        kind: 'sphere',
+        name: `${baseName}_BOLT_${String(i + 1).padStart(2, '0')}`,
+        center: add(plateCenter, offset),
+        diameter: boltDia,
+        material: MATERIALS.pipe
+      });
+    }
+  }
+
+  return primitives;
+}
+
+function uxmlTeePrimitives({ baseName, fullStart, fullEnd, dir, fullLength, radius, verifiedOd, element, material }) {
+  const primitives = [];
+  const brOd = positiveOptional(element.props?.branchOdMm) ?? verifiedOd;
+  const brRadius = brOd / 2;
+  const cp = Array.isArray(element.props?.cpPointMm) ? element.props.cpPointMm : scale(add(fullStart, fullEnd), 0.5);
+  const bp = Array.isArray(element.props?.branchPointMm) ? element.props.branchPointMm : null;
+
+  primitives.push({
+    kind: 'cylinder',
+    name: `${baseName}_RUN_BODY`,
+    center: scale(add(fullStart, fullEnd), 0.5),
+    direction: dir,
+    radius,
+    length: fullLength,
+    material
+  });
+
+  if (fullLength > 40) {
+    const collarLen = clampVal(fullLength * 0.10, 10, 28);
+    const collarR = radius * 1.07;
+    primitives.push({
+      kind: 'cylinder',
+      name: `${baseName}_RUN_COLLAR_1`,
+      center: add(fullStart, scale(dir, collarLen / 2)),
+      direction: dir,
+      radius: collarR,
+      length: collarLen,
+      material
+    });
+    primitives.push({
+      kind: 'cylinder',
+      name: `${baseName}_RUN_COLLAR_2`,
+      center: sub(fullEnd, scale(dir, collarLen / 2)),
+      direction: dir,
+      radius: collarR,
+      length: collarLen,
+      material
+    });
+  }
+
+  primitives.push({
+    kind: 'sphere',
+    name: `${baseName}_CROTCH_BODY`,
+    center: cp,
+    diameter: Math.max(verifiedOd, brOd) * 1.12,
+    material
+  });
+
+  if (bp) {
+    const brDelta = sub(bp, cp);
+    const brLen = vecLength(brDelta);
+    if (brLen > 1e-6) {
+      const brDir = normalize(brDelta);
+      if (brLen > 24) {
+        const collarLen = clampVal(brLen * 0.22, 12, 36);
+        const saddleLen = brLen - collarLen;
+        const saddleEnd = sub(bp, scale(brDir, collarLen));
+        const saddleR = Math.max(brRadius * 1.24, Math.min(radius * 1.04, brRadius * 1.38));
+        primitives.push({
+          kind: 'snout',
+          name: `${baseName}_BRANCH_SADDLE`,
+          center: scale(add(cp, saddleEnd), 0.5),
+          direction: brDir,
+          radiusBottom: saddleR,
+          radiusTop: brRadius,
+          height: saddleLen,
+          offsetX: 0,
+          offsetY: 0,
+          material
+        });
+        primitives.push({
+          kind: 'cylinder',
+          name: `${baseName}_BRANCH_BODY`,
+          center: scale(add(saddleEnd, bp), 0.5),
+          direction: brDir,
+          radius: brRadius,
+          length: collarLen,
+          material
+        });
+      } else {
+        primitives.push({
+          kind: 'cylinder',
+          name: `${baseName}_BRANCH_BODY`,
+          center: scale(add(cp, bp), 0.5),
+          direction: brDir,
+          radius: brRadius,
+          length: brLen,
+          material
+        });
+      }
+    }
+  }
+
+  return primitives;
+}
+
+function uxmlOletPrimitives({ baseName, fullStart, fullEnd, dir, fullLength, radius, element, material }) {
+  const outletOd = positiveOptional(element.props?.branchOdMm) ?? positiveOptional(element.props?.smallOdMm);
+  const topR = outletOd ? outletOd / 2 : radius * 0.72;
+  const bottomR = Math.max(radius * 1.12, topR * 1.35);
+  return [{
+    kind: 'snout',
+    name: `${baseName}_OLET_SADDLE`,
+    center: scale(add(fullStart, fullEnd), 0.5),
+    direction: dir,
+    radiusBottom: bottomR,
+    radiusTop: topR,
+    height: fullLength,
+    offsetX: 0,
+    offsetY: 0,
+    material
+  }];
+}
+
+function uxmlValvePrimitives({ baseName, fullStart, fullEnd, dir, fullLength, radius, element, material, modelUp }) {
+  const primitives = [];
+  const subtype = String(element.props?.valveSubtype || element.rawType || element.type || '').toUpperCase();
+  const bodyMat = MATERIALS.valve;
+  const cpRaw = Array.isArray(element.props?.cpPointMm) ? element.props.cpPointMm : null;
+  let mid = scale(add(fullStart, fullEnd), 0.5);
+  if (cpRaw) {
+    const along = dot(sub(cpRaw, fullStart), dir);
+    if (along > fullLength * 0.1 && along < fullLength * 0.9) mid = cpRaw;
+  }
+
+  const endFlangeT = positiveOptional(element.props?.flangeThicknessMm) ?? clampVal(Math.min(fullLength * 0.085, radius * 0.34), 10, 34);
+  const endFlangeR = clampVal(positiveOptional(element.props?.flangeOdMm) ? element.props.flangeOdMm / 2 : radius * 1.44, radius * 1.24, radius * 1.65);
+  let innerStart = fullStart;
+  let innerEnd = fullEnd;
+  if (fullLength > endFlangeT * 2.5) {
+    innerStart = add(fullStart, scale(dir, endFlangeT));
+    innerEnd = sub(fullEnd, scale(dir, endFlangeT));
+    primitives.push({
+      kind: 'cylinder',
+      name: `${baseName}_END_FLANGE_1`,
+      center: scale(add(fullStart, innerStart), 0.5),
+      direction: dir,
+      radius: endFlangeR,
+      length: endFlangeT,
+      material
+    });
+    primitives.push({
+      kind: 'cylinder',
+      name: `${baseName}_END_FLANGE_2`,
+      center: scale(add(innerEnd, fullEnd), 0.5),
+      direction: dir,
+      radius: endFlangeR,
+      length: endFlangeT,
+      material
+    });
+  }
+
+  const innerLen = Math.max(vecLength(sub(innerEnd, innerStart)), 1);
+  if (subtype.includes('BALL') || subtype.includes('PLUG')) {
+    const ballR = clampVal(radius * 1.28, radius * 1.12, innerLen * 0.35);
+    primitives.push({
+      kind: 'sphere',
+      name: `${baseName}_BODY_SPHERE`,
+      center: mid,
+      diameter: ballR * 2,
+      material: bodyMat
+    });
+    const neckEnd1 = sub(mid, scale(dir, ballR * 0.55));
+    const neckStart2 = add(mid, scale(dir, ballR * 0.55));
+    const n1Len = vecLength(sub(neckEnd1, innerStart));
+    const n2Len = vecLength(sub(innerEnd, neckStart2));
+    if (n1Len > 6) {
+      primitives.push({
+        kind: 'snout',
+        name: `${baseName}_NECK_1`,
+        center: scale(add(innerStart, neckEnd1), 0.5),
+        direction: dir,
+        radiusBottom: radius * 0.98,
+        radiusTop: ballR * 0.86,
+        height: n1Len,
+        offsetX: 0,
+        offsetY: 0,
+        material: bodyMat
+      });
+    }
+    if (n2Len > 6) {
+      primitives.push({
+        kind: 'snout',
+        name: `${baseName}_NECK_2`,
+        center: scale(add(neckStart2, innerEnd), 0.5),
+        direction: dir,
+        radiusBottom: ballR * 0.86,
+        radiusTop: radius * 0.98,
+        height: n2Len,
+        offsetX: 0,
+        offsetY: 0,
+        material: bodyMat
+      });
+    }
+  } else {
+    const chestHalf = clampVal(innerLen * 0.16, radius * 0.25, innerLen * 0.28);
+    const chestR = radius * 1.26;
+    const chestStart = sub(mid, scale(dir, chestHalf));
+    const chestEnd = add(mid, scale(dir, chestHalf));
+    primitives.push({
+      kind: 'cylinder',
+      name: `${baseName}_BODY_CHEST`,
+      center: mid,
+      direction: dir,
+      radius: chestR,
+      length: chestHalf * 2,
+      material: bodyMat
+    });
+    const n1Len = vecLength(sub(chestStart, innerStart));
+    const n2Len = vecLength(sub(innerEnd, chestEnd));
+    if (n1Len > 6) {
+      primitives.push({
+        kind: 'snout',
+        name: `${baseName}_NECK_1`,
+        center: scale(add(innerStart, chestStart), 0.5),
+        direction: dir,
+        radiusBottom: radius * 0.98,
+        radiusTop: chestR,
+        height: n1Len,
+        offsetX: 0,
+        offsetY: 0,
+        material: bodyMat
+      });
+    }
+    if (n2Len > 6) {
+      primitives.push({
+        kind: 'snout',
+        name: `${baseName}_NECK_2`,
+        center: scale(add(chestEnd, innerEnd), 0.5),
+        direction: dir,
+        radiusBottom: chestR,
+        radiusTop: radius * 0.98,
+        height: n2Len,
+        offsetX: 0,
+        offsetY: 0,
+        material: bodyMat
+      });
+    }
+  }
+
+  const stemAxis = perpendicularUp(dir, modelUp);
+  const uAxis = dir;
+  const vAxis = normalize(cross(stemAxis, uAxis));
+
+  if (subtype.includes('CHECK')) {
+    const capPos = add(mid, scale(stemAxis, radius * 1.25));
+    primitives.push({
+      kind: 'cylinder',
+      name: `${baseName}_CHECK_CAP`,
+      center: capPos,
+      direction: stemAxis,
+      radius: radius * 0.65,
+      length: radius * 0.5,
+      material: bodyMat
+    });
+    const ptrCenter = add(mid, scale(stemAxis, radius * 1.65));
+    primitives.push({
+      kind: 'pyramid',
+      name: `${baseName}_CHECK_ARROW`,
+      center: ptrCenter,
+      direction: dir,
+      bottom: [radius * 0.36, radius * 0.36],
+      top: [0.02, 0.02],
+      offset: [0, 0],
+      height: Math.min(innerLen * 0.45, radius * 1.4),
+      material: MATERIALS.warning
+    });
+    return primitives;
+  }
+
+  const overallH = positiveOptional(element.props?.valveOverallHeightMm) ?? Math.max(radius * 5.2, 420);
+  const topReach = clampVal(overallH - radius * 1.25, radius * 2.6, Math.max(overallH, radius * 5.5));
+  const bonnetBase = add(mid, scale(stemAxis, radius * 0.85));
+  const bonnetLen = clampVal(topReach * 0.36, radius * 0.9, radius * 2.6);
+  const bonnetTop = add(bonnetBase, scale(stemAxis, bonnetLen));
+
+  primitives.push({
+    kind: 'cylinder',
+    name: `${baseName}_BONNET`,
+    center: scale(add(bonnetBase, bonnetTop), 0.5),
+    direction: stemAxis,
+    radius: radius * 0.56,
+    length: bonnetLen,
+    material: bodyMat
+  });
+
+  const bonnetFlangeT = clampVal(radius * 0.16, 12, 28);
+  primitives.push({
+    kind: 'cylinder',
+    name: `${baseName}_BONNET_FLANGE`,
+    center: bonnetTop,
+    direction: stemAxis,
+    radius: radius * 0.78,
+    length: bonnetFlangeT,
+    material
+  });
+
+  const stemTop = add(mid, scale(stemAxis, topReach));
+  const stemDelta = sub(stemTop, bonnetTop);
+  const stemLen = vecLength(stemDelta);
+  if (stemLen > 10) {
+    primitives.push({
+      kind: 'cylinder',
+      name: `${baseName}_STEM`,
+      center: scale(add(bonnetTop, stemTop), 0.5),
+      direction: stemAxis,
+      radius: clampVal(radius * 0.11, 8, 22),
+      length: stemLen,
+      material: MATERIALS.pipe
+    });
+  }
+
+  const wheelDia = positiveOptional(element.props?.valveHandwheelDiaMm);
+  if ((subtype.includes('BALL') || subtype.includes('PLUG')) && !wheelDia) {
+    const leverCenter = add(mid, scale(stemAxis, topReach * 0.9));
+    const leverLen = Math.max(radius * 2.6, 220);
+    primitives.push({
+      kind: 'cylinder',
+      name: `${baseName}_LEVER`,
+      center: add(leverCenter, scale(dir, leverLen * 0.35)),
+      direction: dir,
+      radius: clampVal(radius * 0.10, 8, 18),
+      length: leverLen,
+      material: MATERIALS.warning
+    });
+    return primitives;
+  }
+
+  const wheelR = (wheelDia ?? Math.max(radius * 2.6, 220)) / 2;
+  const rimTubeR = clampVal(wheelR * 0.09, 9, 18);
+  const wheelCenter = add(mid, scale(stemAxis, topReach * 0.9));
+
+  primitives.push({
+    kind: 'cylinder',
+    name: `${baseName}_HW_HUB`,
+    center: wheelCenter,
+    direction: stemAxis,
+    radius: rimTubeR * 1.9,
+    length: rimTubeR * 2.6,
+    material: bodyMat
+  });
+  primitives.push({
+    kind: 'cylinder',
+    name: `${baseName}_HW_SPOKE_1`,
+    center: wheelCenter,
+    direction: uAxis,
+    radius: rimTubeR * 0.65,
+    length: wheelR * 1.92,
+    material: bodyMat
+  });
+  primitives.push({
+    kind: 'cylinder',
+    name: `${baseName}_HW_SPOKE_2`,
+    center: wheelCenter,
+    direction: vAxis,
+    radius: rimTubeR * 0.65,
+    length: wheelR * 1.92,
+    material: bodyMat
+  });
+
+  const rimSegments = 12;
+  const miterExt = rimTubeR * Math.tan(Math.PI / rimSegments);
+  for (let i = 0; i < rimSegments; i += 1) {
+    const a1 = (2 * Math.PI * i) / rimSegments;
+    const a2 = (2 * Math.PI * (i + 1)) / rimSegments;
+    const p1 = add(wheelCenter, add(scale(uAxis, wheelR * Math.cos(a1)), scale(vAxis, wheelR * Math.sin(a1))));
+    const p2 = add(wheelCenter, add(scale(uAxis, wheelR * Math.cos(a2)), scale(vAxis, wheelR * Math.sin(a2))));
+    const chord = sub(p2, p1);
+    const chordLen = vecLength(chord);
+    if (!(chordLen > 1e-3)) continue;
+    primitives.push({
+      kind: 'cylinder',
+      name: `${baseName}_HW_RIM_${String(i + 1).padStart(2, '0')}`,
+      center: scale(add(p1, p2), 0.5),
+      direction: normalize(chord),
+      radius: rimTubeR,
+      length: chordLen + miterExt * 2,
+      material: bodyMat
+    });
+  }
+
+  return primitives;
+}
+
+function parseBoreScalar(value) {
+  const n = Number.parseFloat(String(value ?? '').replace(/[^\d.]+/g, ''));
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function clampVal(value, minVal, maxVal) {
+  return Math.max(minVal, Math.min(maxVal, value));
+}
+
+function normalizeSupportScale(value) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? clampVal(parsed, 0.1, 10) : 1;
+}
+
+function resolveModelUpAxis(model) {
+  for (const r of model?.restraints || []) {
+    const ax = String(r?.axis || '').trim().toUpperCase();
+    if (ax === 'GLOBAL_Z' || ax === '+Z' || ax === '-Z' || ax === 'Z') return [0, 0, 1];
+    if (ax === 'GLOBAL_Y' || ax === '+Y' || ax === '-Y' || ax === 'Y') return [0, 1, 0];
+  }
+  return model?.sourceKind === 'UXML' ? [0, 0, 1] : [0, 1, 0];
+}
+
+function perpendicularUp(dir, modelUp) {
+  const d = normalize(dir);
+  const up = normalize(modelUp || [0, 1, 0]);
+  const proj = sub(up, scale(d, dot(up, d)));
+  if (vecLength(proj) > 0.25) return normalize(proj);
+  return orthogonal(d);
 }
 
 function buildCircularElbowArcCylinders(ep1, cp, ep2, pipeRadius, material, baseName, segments = 12) {
@@ -591,17 +1196,19 @@ function componentAttributes(element) {
 }
 
 function createSupportNodes(model, options, elementByNode) {
+  const sScale = normalizeSupportScale(options?.supportScale);
   if (model?.sourceKind === 'stagedJson' && Array.isArray(model.supports)) {
     return model.supports.map((support, index) => buildSupportMarkerRvmNode(support, {
       material: supportMaterial(support.supportFamily),
-      index
+      index,
+      supportScale: sScale
     }));
   }
   const records = collectSupportRecords(model, options);
   return records.flatMap((record, index) => {
     const pos = nodePosition(model, record.node);
     if (!pos) return [];
-    const primitives = supportPrimitives(model, record, elementByNode);
+    const primitives = supportPrimitives(model, record, elementByNode, { ...options, supportScale: sScale });
     if (!primitives.length) return [];
     const sourceSeg = record.source || 'InputXML';
     const nodeSeg = record.node || 'NO_NODE';
@@ -610,7 +1217,7 @@ function createSupportNodes(model, options, elementByNode) {
     return [{
       name,
       material: supportMaterial(record.family),
-      attributes: supportAttributes(record, name),
+      attributes: supportAttributes(record, name, sScale),
       primitives,
       children: []
     }];
@@ -673,17 +1280,18 @@ function axisFromCosines(restraint) {
   return `${axes[0][2] >= 0 ? '+' : '-'}${axes[0][0]}`;
 }
 
-function supportPrimitives(model, record, elementByNode) {
+function supportPrimitives(model, record, elementByNode, options = {}) {
   const node = nodePosition(model, record.node);
   if (!node) return [];
+  const sScale = normalizeSupportScale(options.supportScale);
   const point = pointFromNode(node);
   const tangent = normalize(record.hostTangent || localTangent(elementByNode, record.node));
   const od = positiveOptional(record.hostOdMm) ?? localOd(elementByNode, record.node);
   const contactRadius = od / 2;
   const visualLane = od * 2 / 3;
   const gap = Number.isFinite(record.gapMm) ? record.gapMm * 10 : 0;
-  const symbolLength = Math.max(od * 1.2, 80);
-  const arrowRadius = Math.max(od * 0.08, 8);
+  const symbolLength = Math.max(od * 1.2, 80) * sScale;
+  const arrowRadius = Math.max(od * 0.08, 8) * sScale;
   const material = supportMaterial(record.family);
   const prefix = safeName(`${record.sourceClass}_${record.node}_${record.family}`);
 
@@ -728,22 +1336,22 @@ function supportPrimitives(model, record, elementByNode) {
   }
 
   if (record.family === 'AXIS_RESTRAINT_UNRESOLVED') {
-    return [boxPrimitive(`${prefix}_WARNING_BOX`, add(point, [0, Math.max(od, 100), od * 0.65]), [od * 0.5, od * 0.5, od * 0.5], MATERIALS.warning)];
+    return [boxPrimitive(`${prefix}_WARNING_BOX`, add(point, [0, Math.max(od, 100) * sScale, od * 0.65 * sScale]), [od * 0.5 * sScale, od * 0.5 * sScale, od * 0.5 * sScale], MATERIALS.warning)];
   }
 
   if (record.family === 'SPRING_WARNING' || record.family === 'SPRING') {
-    return springWarningPrimitives(prefix, add(point, [0, -contactRadius - gap - symbolLength * 0.65, 0]), tangent, od, material);
+    return springWarningPrimitives(prefix, add(point, [0, -contactRadius - gap - symbolLength * 0.65, 0]), tangent, od, material, sScale);
   }
 
   if (record.family === 'ANCHOR') {
-    const anchorExtent = Math.max(od * 0.55, 55);
+    const anchorExtent = Math.max(od * 0.55, 55) * sScale;
     return [boxPrimitive(`${prefix}_ANCHOR_BOX`, point, [anchorExtent, anchorExtent, anchorExtent], material)];
   }
 
-  return [boxPrimitive(`${prefix}_UNMAPPED_BOX`, add(point, [0, od, 0]), [od * 0.45, od * 0.45, od * 0.45], MATERIALS.warning)];
+  return [boxPrimitive(`${prefix}_UNMAPPED_BOX`, add(point, [0, od * sScale, 0]), [od * 0.45 * sScale, od * 0.45 * sScale, od * 0.45 * sScale], MATERIALS.warning)];
 }
 
-function supportAttributes(record, exportName) {
+function supportAttributes(record, exportName, supportScale = 1) {
   const isUxml = record.source === 'UXML';
   return {
     TYPE: 'SUPPORT_RESTRAINT',
@@ -760,6 +1368,7 @@ function supportAttributes(record, exportName) {
     SOURCE_NOTE_NAME: record.sourceNoteName || 'N/A',
     WARNING_TEXT: record.warningText || 'N/A',
     POPUP_REQUIRED: String(Boolean(record.popupRequired)),
+    SUPPORT_SCALE: String(supportScale),
     TARGET_VIEWER: 'Navisworks',
     ...(isUxml ? {
       PHYSICAL_SUPPORT_ID: record.physicalSupportId || 'N/A',
@@ -814,11 +1423,11 @@ function boxPrimitive(name, center, lengths, material) {
   };
 }
 
-function springWarningPrimitives(prefix, center, tangent, od, material) {
+function springWarningPrimitives(prefix, center, tangent, od, material, sScale = 1) {
   const count = 5;
-  const spacing = Math.max(od * 0.18, 18);
-  const radius = Math.max(od * 0.06, 6);
-  const length = Math.max(od * 0.55, 45);
+  const spacing = Math.max(od * 0.18, 18) * sScale;
+  const radius = Math.max(od * 0.06, 6) * sScale;
+  const length = Math.max(od * 0.55, 45) * sScale;
   const lateral = orthogonal(tangent);
   const primitives = [];
   for (let index = 0; index < count; index += 1) {

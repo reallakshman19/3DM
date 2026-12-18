@@ -145,7 +145,35 @@ function validatePrimitiveDimensions(primitive, primitiveName) {
     return;
   }
 
+  if (primitive.kind === 'snout') {
+    const rb = nonNegativeNumber(primitive.radiusBottom, `RVM primitive ${primitiveName} radiusBottom`);
+    const rt = nonNegativeNumber(primitive.radiusTop, `RVM primitive ${primitiveName} radiusTop`);
+    if (rb <= 0 && rt <= 0) {
+      throw new Error(`RVM primitive ${primitiveName} snout requires at least one positive radius`);
+    }
+    positiveNumber(primitive.height, `RVM primitive ${primitiveName} height`);
+    finiteNumber(primitive.offsetX ?? 0, `RVM primitive ${primitiveName} offsetX`);
+    finiteNumber(primitive.offsetY ?? 0, `RVM primitive ${primitiveName} offsetY`);
+    return;
+  }
+
   throw new Error(`RVM primitive ${primitiveName} has no dimension contract for kind ${primitive.kind}`);
+}
+
+function finiteNumber(value, context) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) {
+    throw new Error(`${context} must be a finite number`);
+  }
+  return parsed;
+}
+
+function nonNegativeNumber(value, context) {
+  const parsed = finiteNumber(value, context);
+  if (parsed < 0) {
+    throw new Error(`${context} must be non-negative`);
+  }
+  return parsed;
 }
 
 function nonEmptyString(value, context) {

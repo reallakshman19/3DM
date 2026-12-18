@@ -545,10 +545,17 @@ function buildElement(component, segment, from, to, anchors, ports, pipelineByRe
     branchOdMm: geomInfo.branchOdMm,
     wallThicknessMm: geomInfo.wallThicknessMm,
     faceToFaceMm: geomInfo.faceToFaceMm,
+    valveOverallHeightMm: geomInfo.valveOverallHeightMm,
+    valveHandwheelDiaMm: geomInfo.valveHandwheelDiaMm,
+    valveSubtype: geomInfo.valveSubtype,
     flangeThicknessMm: geomInfo.flangeThicknessMm,
     flangeHubBaseOdMm: geomInfo.flangeHubBaseOdMm,
     flangeHubEndOdMm: geomInfo.flangeHubEndOdMm,
     flangeHubLengthMm: geomInfo.flangeHubLengthMm,
+    flangeMatingFace: geomInfo.flangeMatingFace,
+    flangeBoltCircleMm: geomInfo.flangeBoltCircleMm,
+    flangeBoltHoleMm: geomInfo.flangeBoltHoleMm,
+    flangeBoltCount: geomInfo.flangeBoltCount,
     branchBore: boreInfo.branchRaw || (boreInfo.branchValueMm != null ? String(boreInfo.branchValueMm) : ''),
     branchBoreMm: boreInfo.branchValueMm,
     startBore: boreInfo.startRaw || '',
@@ -672,10 +679,17 @@ function resolveComponentGeometry(component, segment, boreInfo, unitInfo, preRes
   const smallOdMm = positiveFinite(eng.reducerSmallOdMm ?? raw.reducerSmallOdMm);
   const branchOdMm = positiveFinite(eng.branchOdMm) ?? positiveFinite(boreInfo.branchValueMm);
   const faceToFaceMm = positiveFinite(eng.faceToFaceMm ?? raw.faceToFaceMm) ?? firstPositiveLength([[raw.LENGTH, lengthFactor, 'raw.LENGTH']])?.valueMm ?? null;
+  const valveOverallHeightMm = positiveFinite(eng.valveOverallHeightMm ?? raw.valveOverallHeightMm);
+  const valveHandwheelDiaMm = positiveFinite(eng.valveHandwheelDiaMm ?? raw.valveHandwheelDiaMm);
+  const valveSubtype = upper(component.normalized?.subtype || raw.SUBTYPE || raw.subtype || '');
   const flangeThicknessMm = positiveFinite(eng.flangeThicknessMm ?? eng.gasketThicknessMm);
   const flangeHubBaseOdMm = positiveFinite(eng.flangeHubBaseOdMm);
   const flangeHubEndOdMm = positiveFinite(eng.flangeHubEndOdMm);
   const flangeHubLengthMm = positiveFinite(eng.flangeHubLengthMm);
+  const flangeMatingFace = upper(eng.flangeMatingFace || '');
+  const flangeBoltCircleMm = positiveFinite(eng.flangeBoltCircleMm);
+  const flangeBoltHoleMm = positiveFinite(eng.flangeBoltHoleMm);
+  const flangeBoltCount = positiveFinite(eng.flangeBoltCount);
   const bendRadiusMm = positiveFinite(eng.bendRadiusMm ?? raw['BEND-RADIUS-MM'] ?? raw.bendRadiusMm) ?? firstPositiveLength([[raw.RADI ?? raw.BEND_RADIUS, lengthFactor, 'raw.BEND_RADIUS']])?.valueMm ?? null;
   const bendAngleDeg = positiveFinite(eng.bendAngleDeg ?? raw.bendAngleDeg ?? raw.ANGLE ?? raw.ANGL ?? raw.BEND_ANGLE);
   const weightKg = positiveFinite(dims.weightKg ?? raw['DRY-MASS-KG'] ?? raw.dryMassKg);
@@ -687,10 +701,17 @@ function resolveComponentGeometry(component, segment, boreInfo, unitInfo, preRes
     branchOdMm,
     wallThicknessMm,
     faceToFaceMm,
+    valveOverallHeightMm,
+    valveHandwheelDiaMm,
+    valveSubtype,
     flangeThicknessMm,
     flangeHubBaseOdMm,
     flangeHubEndOdMm,
     flangeHubLengthMm,
+    flangeMatingFace,
+    flangeBoltCircleMm,
+    flangeBoltHoleMm,
+    flangeBoltCount,
     bendRadiusMm,
     bendAngleDeg,
     weightKg
@@ -1342,4 +1363,117 @@ function upper(value) {
 
 function safeId(value) {
   return String(value || 'UXML_COMPONENT').replace(/[^\w:.-]+/g, '_');
+}
+
+function formatUxmlRestraintSummary(restraint) {
+  const family = upper(restraint?.family || restraint?.rawType || 'SUPPORT');
+  const axisRaw = upper(restraint?.axis || '');
+  let shortAxis = '';
+  if (axisRaw.includes('ALL_DOF')) shortAxis = 'ALL';
+  else if (axisRaw === 'GLOBAL_X') shortAxis = 'X';
+  else if (axisRaw === 'GLOBAL_Y') shortAxis = 'Y';
+  else if (axisRaw === 'GLOBAL_Z') shortAxis = 'Z';
+  else if (axisRaw === 'PIPE_AXIAL') shortAxis = 'AX';
+  else if (axisRaw === 'PIPE_LATERAL') shortAxis = 'LAT';
+  else if (axisRaw) shortAxis = axisRaw.replace(/^GLOBAL_/, '');
+
+  const signPrefix = (restraint?.sign === '+' || restraint?.sign === '-') && shortAxis && !shortAxis.startsWith('+') && !shortAxis.startsWith('-')
+    ? restraint.sign
+    : '';
+  const axisPart = shortAxis && shortAxis !== 'ALL' ? `(${signPrefix}${shortAxis})` : '';
+  const gapPart = Number.isFinite(restraint?.gapMm) && restraint.gapMm > 0
+    ? ` GAP=${Number(restraint.gapMm.toFixed(2))}mm`
+    : '';
+  return `${family}${axisPart}${gapPart}`;
+}
+
+/**
+ * Builds an annotation map for UXML nodes from custom `isonoteText` overrides
+ * and reconciled UXML supports/restraints.
+ */
+export function buildUxmlIsonoteMap(model, isonoteText = '') {
+  const entries = new Map();
+  if (!model || !(model.nodes instanceof Map)) return entries;
+
+  const byDisplayLabel = new Map();
+  for (const [nodeId, node] of model.nodes.entries()) {
+    const lbl = upper(node?.displayNodeLabel);
+    if (lbl && !byDisplayLabel.has(lbl)) byDisplayLabel.set(lbl, nodeId);
+  }
+
+  const bySupportTag = new Map();
+  const groupedRestraints = new Map();
+  for (const r of model.restraints || []) {
+    const nid = numericNodeId(r?.node) || String(r?.node ?? '').trim();
+    if (!nid || !model.nodes.has(nid)) continue;
+    if (!groupedRestraints.has(nid)) groupedRestraints.set(nid, []);
+    groupedRestraints.get(nid).push(r);
+    for (const candidate of [r?.sourceNoteName, r?.physicalSupportId, r?.componentId]) {
+      const k = upper(candidate);
+      if (k && !bySupportTag.has(k)) bySupportTag.set(k, nid);
+    }
+  }
+
+  const customByNode = new Map();
+  const rawText = String(isonoteText || '').trim();
+  if (rawText) {
+    for (const rawLine of rawText.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#')) continue;
+      const sepMatch = line.match(/^([^,:=]+?)\s*[,:=]\s*(.+)$/);
+      if (!sepMatch) continue;
+      const rawKey = sepMatch[1].trim();
+      const noteValue = sepMatch[2].trim();
+      if (!noteValue) continue;
+      const upperKey = upper(rawKey);
+      if (upperKey === 'NODE' && /^(ISONOTE|NOTE|TEXT)$/i.test(noteValue)) continue;
+      const nKey = numericNodeId(rawKey);
+      const resolvedNodeId = (nKey && model.nodes.has(nKey) ? nKey : null)
+        || byDisplayLabel.get(upperKey)
+        || bySupportTag.get(upperKey)
+        || null;
+      if (resolvedNodeId) {
+        customByNode.set(resolvedNodeId, noteValue);
+      }
+    }
+  }
+
+  for (const [nodeId, restraints] of groupedRestraints.entries()) {
+    const node = model.nodes.get(nodeId);
+    const displayNodeLabel = String(node?.displayNodeLabel || `N${nodeId}`);
+    const tags = [...new Set(restraints.map((r) => String(r?.sourceNoteName || '').trim()).filter(Boolean))];
+    const physicalIds = [...new Set(restraints.map((r) => String(r?.physicalSupportId || '').trim()).filter(Boolean))];
+    const summaries = [...new Set(restraints.map(formatUxmlRestraintSummary))];
+    const supportTag = tags[0] || '';
+    const physicalSupportId = physicalIds[0] || '';
+    const familySummary = summaries.join(' + ');
+    const defaultNote = `:/${supportTag || displayNodeLabel} :ISONOTE '${familySummary}'`;
+    const customText = customByNode.get(nodeId);
+    entries.set(nodeId, {
+      nodeId,
+      text: customText || defaultNote,
+      supportTag: supportTag || displayNodeLabel,
+      displayNodeLabel,
+      physicalSupportId: physicalSupportId || 'N/A',
+      familySummary,
+      source: customText ? 'CUSTOM_SIDELOAD' : 'UXML_AUTO'
+    });
+  }
+
+  for (const [nodeId, customText] of customByNode.entries()) {
+    if (entries.has(nodeId)) continue;
+    const node = model.nodes.get(nodeId);
+    const displayNodeLabel = String(node?.displayNodeLabel || `N${nodeId}`);
+    entries.set(nodeId, {
+      nodeId,
+      text: customText,
+      supportTag: displayNodeLabel,
+      displayNodeLabel,
+      physicalSupportId: 'N/A',
+      familySummary: 'CUSTOM_NOTE',
+      source: 'CUSTOM_SIDELOAD'
+    });
+  }
+
+  return entries;
 }

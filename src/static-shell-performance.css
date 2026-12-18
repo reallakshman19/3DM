@@ -217,6 +217,72 @@
 .workflow-advanced-options summary { padding: 8px 10px; cursor: pointer; color: #dcecff; font-weight: 850; }
 .workflow-advanced-options .field { margin: 8px 10px 10px; }
 
+.workflow-display-controls {
+  display: grid;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(83, 125, 176, .24);
+  border-radius: 10px;
+  background: rgba(4, 14, 28, .44);
+}
+.workflow-scale-row { display: grid; gap: 4px; }
+.workflow-scale-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #dcecff;
+}
+#supportScaleInput {
+  width: 68px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(83, 125, 176, .35);
+  background: rgba(2, 6, 23, .85);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 700;
+}
+#supportScaleRange {
+  width: 100%;
+  accent-color: #38bdf8;
+  cursor: pointer;
+}
+.workflow-isonote-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+.workflow-isonote-toggle input { accent-color: #f59e0b; cursor: pointer; }
+.workflow-isonote-notes {
+  border-top: 1px dashed rgba(83, 125, 176, .24);
+  padding-top: 6px;
+  font-size: 11px;
+}
+.workflow-isonote-notes summary {
+  cursor: pointer;
+  color: #93c5fd;
+  font-weight: 750;
+}
+#overlayIsonoteText {
+  width: 100%;
+  margin-top: 6px;
+  box-sizing: border-box;
+  border-radius: 7px;
+  border: 1px solid rgba(83, 125, 176, .32);
+  background: rgba(2, 6, 23, .85);
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  padding: 6px;
+}
+
 /* Compatibility-only controls are retained for old controllers/tests but must
  * never consume visible drawer space in the workflow-card layout.
  */

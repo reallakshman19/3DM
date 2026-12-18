@@ -63,6 +63,7 @@ const managedStageUiState = {
 
 let activeLoadSeq = 0;
 let isConverting = false;
+let displayReconvertTimer = null;
 let managedStageRuntimeModulesPromise = null;
 let uxmlRuntimeModulesPromise = null;
 
@@ -83,6 +84,7 @@ export function installManagedStageJsonUi() {
   modelFileInput.addEventListener('change', onUnifiedModelFileChange, true);
 
   installManagedStageButtonInterceptors(modelFileInput);
+  installConversionDisplayControls();
   installBrowserCylinderCode8PilotPanel();
   const api = {
     schema: CONTROLLER_SCHEMA,
@@ -92,6 +94,10 @@ export function installManagedStageJsonUi() {
     getActiveSourceText: () => managedStageUiState.sourceText,
     getActiveSourceName: () => managedStageUiState.sourceName,
     getActiveSourceKind: () => managedStageUiState.sourceKind,
+    getConversionDisplayOptions: readConversionDisplayOptions,
+    reconvertActiveModel: () => (managedStageUiState.sourceText
+      ? loadUnifiedSourceText(managedStageUiState.sourceText, managedStageUiState.sourceName || 'model.uxml')
+      : Promise.resolve(null)),
     isConverting: () => isConverting,
     getPilotActionModel: getBrowserCylinderCode8PilotActionModel,
     getPipeBendPilotActionModel: getBrowserPipeBendPilotActionModel,
@@ -242,12 +248,20 @@ async function runUxmlConversion(sourceText, sourceName, seq, detected) {
   const { convertInputXmlToRvmAtt, createRvmPreviewScene } = await getUxmlRuntimeModules();
   if (seq !== activeLoadSeq) return null;
 
-  const result = convertInputXmlToRvmAtt(sourceText, { filename: sourceName });
+  const displayOpts = readConversionDisplayOptions();
+  const result = convertInputXmlToRvmAtt(sourceText, {
+    filename: sourceName,
+    supportScale: displayOpts.supportScale,
+    overlayIsonote: displayOpts.overlayIsonote,
+    isonoteBoards: displayOpts.overlayIsonote || Boolean(displayOpts.isonoteText),
+    isonoteText: displayOpts.isonoteText
+  });
   if (seq !== activeLoadSeq) return null;
 
   const previewScene = createRvmPreviewScene(result.exportModel, {
     recenter: false,
-    sceneName: `${nextBasename}_EXPORTED_RVM_PREVIEW`
+    sceneName: `${nextBasename}_EXPORTED_RVM_PREVIEW`,
+    showIsonoteBoards: true
   });
   previewScene.userData = {
     ...(previewScene.userData || {}),
@@ -332,7 +346,13 @@ async function runStagedJsonConversion(sourceText, sourceName, seq, detected) {
   } = await getManagedStageRuntimeModules();
   if (seq !== activeLoadSeq) return null;
 
-  const options = managedStageRvmOptions(sourceName);
+  const displayOpts = readConversionDisplayOptions();
+  const options = {
+    ...managedStageRvmOptions(sourceName),
+    supportScale: displayOpts.supportScale,
+    overlayIsonote: displayOpts.overlayIsonote,
+    ...(displayOpts.isonoteText ? { isonoteText: displayOpts.isonoteText } : {})
+  };
   const result = convertManagedStageJsonToRvmAtt(sourceText, options);
   if (seq !== activeLoadSeq) return null;
 
@@ -340,7 +360,7 @@ async function runStagedJsonConversion(sourceText, sourceName, seq, detected) {
   let previewAudit = null;
   try {
     coordinateAuditScene = createManagedStagePreviewScene(sourceText, { sourceName, exportModel: result.exportModel });
-    replaceManagedStagePreviewSupportMarkers(coordinateAuditScene, result.sourceContract?.supports || [], buildSupportMarkerGlbObject);
+    replaceManagedStagePreviewSupportMarkers(coordinateAuditScene, result.sourceContract?.supports || [], buildSupportMarkerGlbObject, displayOpts.supportScale);
     previewAudit = coordinateAuditScene.userData?.managedStageCoordinateAudit || null;
   } catch (err) {
     log(`[managed-stage] Coordinate-preservation self-test skipped (non-blocking): ${err?.message || err}`);
@@ -349,7 +369,8 @@ async function runStagedJsonConversion(sourceText, sourceName, seq, detected) {
   const visibleDiagnostics = buildManagedStageVisibleDiagnostics(result.audit, previewAudit);
   const previewScene = createRvmPreviewScene(result.exportModel, {
     recenter: false,
-    sceneName: `${nextBasename}_EXPORTED_RVM_PREVIEW`
+    sceneName: `${nextBasename}_EXPORTED_RVM_PREVIEW`,
+    showIsonoteBoards: true
   });
   previewScene.userData = {
     ...(previewScene.userData || {}),
@@ -430,12 +451,26 @@ async function runInputXmlConversion(sourceText, sourceName, seq, detected) {
   const { convertInputXmlToRvmAtt, createRvmPreviewScene } = await getUxmlRuntimeModules();
   if (seq !== activeLoadSeq) return null;
 
-  const result = convertInputXmlToRvmAtt(sourceText, { filename: sourceName });
+  const displayOpts = readConversionDisplayOptions();
+  const overlayToggle = document.getElementById('overlayIsonoteToggle');
+  const compatBoards = document.getElementById('isonoteBoards');
+  const showBoards = overlayToggle?.dataset?.userTouched === '1'
+    ? displayOpts.overlayIsonote
+    : (displayOpts.overlayIsonote || Boolean(compatBoards?.checked ?? true));
+  const compatIsonoteText = document.getElementById('isonoteText')?.value || '';
+  const result = convertInputXmlToRvmAtt(sourceText, {
+    filename: sourceName,
+    supportScale: displayOpts.supportScale,
+    overlayIsonote: displayOpts.overlayIsonote,
+    isonoteBoards: showBoards,
+    isonoteText: displayOpts.isonoteText || compatIsonoteText
+  });
   if (seq !== activeLoadSeq) return null;
 
   const previewScene = createRvmPreviewScene(result.exportModel, {
     recenter: false,
-    sceneName: `${nextBasename}_EXPORTED_RVM_PREVIEW`
+    sceneName: `${nextBasename}_EXPORTED_RVM_PREVIEW`,
+    showIsonoteBoards: showBoards
   });
   previewScene.userData = {
     ...(previewScene.userData || {}),
@@ -525,12 +560,12 @@ function getUxmlRuntimeModules() {
   return uxmlRuntimeModulesPromise;
 }
 
-function replaceManagedStagePreviewSupportMarkers(scene, supports, buildSupportMarkerGlbObject) {
+function replaceManagedStagePreviewSupportMarkers(scene, supports, buildSupportMarkerGlbObject, supportScale = 1) {
   const removals = [];
   scene?.traverse?.((object) => { if (object?.userData?.TYPE === 'MANAGED_STAGE_SUPPORT_RESTRAINT_PREVIEW') removals.push(object); });
   for (const object of removals) object.parent?.remove(object);
   if (!Array.isArray(supports) || !supports.length) return;
-  for (const support of supports) scene.add(buildSupportMarkerGlbObject(support, { sceneScale: 1 }));
+  for (const support of supports) scene.add(buildSupportMarkerGlbObject(support, { sceneScale: 1, supportScale }));
   scene.userData = { ...(scene.userData || {}), supportMarkerSource: 'contract.supports', supportMarkerCount: supports.length, supportMarkerPolicy: 'SupportMarkerPrimitivePolicy.v1' };
   const audit = scene.userData?.managedStageCoordinateAudit;
   if (audit) {
@@ -627,6 +662,74 @@ function installManagedStageButtonInterceptors() {
       log(`ERROR reconverting ${managedStageUiState.sourceName}: ${error?.message || error}`);
     });
   }, true);
+}
+
+function readConversionDisplayOptions() {
+  const rawScale = Number(document.getElementById('supportScaleInput')?.value ?? document.getElementById('supportScaleRange')?.value ?? 1);
+  const supportScale = Number.isFinite(rawScale) && rawScale > 0 ? Math.min(10, Math.max(0.1, rawScale)) : 1;
+  const overlayToggle = document.getElementById('overlayIsonoteToggle');
+  const overlayIsonote = Boolean(overlayToggle?.checked);
+  const isonoteText = String(document.getElementById('overlayIsonoteText')?.value || '').trim();
+  return { supportScale, overlayIsonote, isonoteText };
+}
+
+function installConversionDisplayControls() {
+  const rangeEl = document.getElementById('supportScaleRange');
+  const numEl = document.getElementById('supportScaleInput');
+  const overlayEl = document.getElementById('overlayIsonoteToggle');
+  const noteEl = document.getElementById('overlayIsonoteText');
+
+  const scheduleReconvert = () => {
+    if (!managedStageUiState.sourceText) return;
+    if (displayReconvertTimer) clearTimeout(displayReconvertTimer);
+    displayReconvertTimer = setTimeout(() => {
+      displayReconvertTimer = null;
+      if (!managedStageUiState.sourceText) return;
+      loadUnifiedSourceText(managedStageUiState.sourceText, managedStageUiState.sourceName || 'model.uxml').catch((error) => {
+        log(`ERROR updating view (${managedStageUiState.sourceName}): ${error?.message || error}`);
+      });
+    }, 120);
+  };
+
+  if (rangeEl && numEl && rangeEl.dataset.boundDisplay !== '1') {
+    rangeEl.dataset.boundDisplay = '1';
+    rangeEl.addEventListener('input', () => {
+      numEl.value = rangeEl.value;
+    });
+    rangeEl.addEventListener('change', () => {
+      numEl.value = rangeEl.value;
+      scheduleReconvert();
+    });
+    numEl.addEventListener('change', () => {
+      const val = Number(numEl.value);
+      const clamped = Number.isFinite(val) && val > 0 ? Math.min(10, Math.max(0.1, val)) : 1;
+      numEl.value = String(clamped);
+      rangeEl.value = String(Math.min(4, Math.max(0.2, clamped)));
+      scheduleReconvert();
+    });
+  }
+
+  if (overlayEl && overlayEl.dataset.boundDisplay !== '1') {
+    overlayEl.dataset.boundDisplay = '1';
+    overlayEl.addEventListener('change', () => {
+      overlayEl.dataset.userTouched = '1';
+      const compat = document.getElementById('isonoteBoards');
+      if (compat && managedStageUiState.sourceKind === 'InputXML') {
+        compat.checked = overlayEl.checked;
+      }
+      scheduleReconvert();
+    });
+  }
+
+  if (noteEl && noteEl.dataset.boundDisplay !== '1') {
+    noteEl.dataset.boundDisplay = '1';
+    noteEl.addEventListener('change', () => {
+      if (overlayEl && noteEl.value.trim() && !overlayEl.checked) {
+        overlayEl.checked = true;
+      }
+      scheduleReconvert();
+    });
+  }
 }
 
 function installBrowserCylinderCode8PilotPanel() {
@@ -977,13 +1080,18 @@ function updateDrawerSummary(audit = {}) {
 function updateUxmlUiSummary(sourceName, basename, audit = {}, detected = {}) {
   const u = audit.uxml || {};
   const omittedCount = u.omittedItems?.length || 0;
+  const extras = [];
+  if (audit.supportScale && Math.abs(audit.supportScale - 1) > 1e-3) extras.push(`supScale=${audit.supportScale}x`);
+  if (audit.isonoteBoardCount > 0) extras.push(`ISONOTE=${audit.isonoteBoardCount}`);
+  if (omittedCount) extras.push(`${omittedCount} omitted`);
+  const extraText = extras.length ? `, ${extras.join(', ')}` : '';
   const statusEl = document.getElementById('conversionStatus');
   if (statusEl) {
-    statusEl.textContent = `UXML ready (${detected.transport === 'xml' ? 'native XML' : 'JSON'}) — ${audit.componentCount || 0} components, ${audit.supportCount || 0} restraints, ${audit.primitiveCount || 0} primitives${omittedCount ? `, ${omittedCount} omitted` : ''}.`;
+    statusEl.textContent = `UXML ready (${detected.transport === 'xml' ? 'native XML' : 'JSON'}) — ${audit.componentCount || 0} components, ${audit.supportCount || 0} restraints, ${audit.primitiveCount || 0} primitives${extraText}.`;
   }
   const hint = document.getElementById('drawerSummaryHint');
   if (hint) {
-    hint.textContent = `UXML (${sourceName}): ${audit.componentCount || 0} components, ${u.physicalSupportCount ?? audit.supportCount ?? 0} supports; ready to download ${basename}.rvm / .att / .audit.json.`;
+    hint.textContent = `UXML (${sourceName}): ${audit.componentCount || 0} components, ${u.physicalSupportCount ?? audit.supportCount ?? 0} supports${audit.isonoteBoardCount ? `, ${audit.isonoteBoardCount} ISONOTE boards` : ''}; ready to download ${basename}.rvm / .att / .audit.json.`;
   }
 }
 

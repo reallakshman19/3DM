@@ -56,14 +56,18 @@ export function buildManagedStageRvmExportModel(profile, options = {}) {
   const supportTopologyAudit = options.supportTopologyAudit || buildManagedStageTopologyAudit(managedStageProfileToTopologySource(profile), {
     sourceName: profile.source || 'managed-stage-profile-for-rvm-export'
   });
+  const rawScale = Number(options.supportScale);
+  const supportScale = Number.isFinite(rawScale) && rawScale > 0 ? Math.min(10, Math.max(0.1, rawScale)) : 1;
   const supportExport = options.sourceContract?.supports
     ? buildCanonicalSupportMarkerRvmExport(options.sourceContract, {
       materialId: MANAGED_STAGE_RVM_MATERIALS.SUPPORT,
-      topologyAudit: supportTopologyAudit
+      topologyAudit: supportTopologyAudit,
+      supportScale
     })
     : buildTopologyGatedManagedStageSupportRvmExportNodes(profile, {
       materialId: MANAGED_STAGE_RVM_MATERIALS.SUPPORT,
-      topologyAudit: supportTopologyAudit
+      topologyAudit: supportTopologyAudit,
+      supportScale
     });
   const componentPrimitiveSymbolExportAudit = auditComponentPrimitiveSymbolExport(elements, supportExport);
   const reviewHierarchy = resolveManagedStageReviewHierarchy(profile, options);
@@ -73,10 +77,17 @@ export function buildManagedStageRvmExportModel(profile, options = {}) {
   if (supportExport.nodes.length) {
     disciplineChildren.push(groupNode(reviewHierarchy.supportGroupName, 'GROUP', 'SUPPORT_GROUP', supportExport.nodes));
   }
+  const annotationNodes = options.overlayIsonote === true
+    ? buildManagedStageIsonoteAnnotationNodes(options.sourceContract, options.isonoteText || '', supportScale)
+    : [];
+  if (annotationNodes.length) {
+    disciplineChildren.push(groupNode(`${reviewHierarchy.disciplineName}-ANNOTATIONS`, 'GROUP', 'ANNOTATIONS', annotationNodes));
+  }
   const root = groupNode(reviewHierarchy.rootName, 'ROOT', 'ROOT', [
     groupNode(reviewHierarchy.disciplineName, 'DISCIPLINE', 'PIPING', disciplineChildren)
   ]);
   const geometryPrimitiveCount = elements.reduce((sum, node) => sum + node.primitives.length, 0);
+  const annotationPrimitiveCount = annotationNodes.reduce((sum, node) => sum + (node.primitives?.length || 0), 0);
   return {
     root,
     rvmMaterialColors: {
@@ -94,9 +105,12 @@ export function buildManagedStageRvmExportModel(profile, options = {}) {
       sourceGeometryRecordCount: contractSet.audit.sourceGeometryRecordCount || profile.geometryRecords.length,
       skippedGeometryContractCount: contractSet.audit.skippedContractCount || 0,
       supportGeometryEmitted: supportExport.supportPrimitiveCount > 0,
-      primitiveCount: geometryPrimitiveCount + supportExport.supportPrimitiveCount,
+      primitiveCount: geometryPrimitiveCount + supportExport.supportPrimitiveCount + annotationPrimitiveCount,
       geometryPrimitiveCount,
       supportRvmPrimitiveCount: supportExport.supportPrimitiveCount,
+      isonoteBoardCount: annotationNodes.length,
+      supportScale,
+      overlayIsonote: options.overlayIsonote === true,
       reviewHierarchy,
       componentPrimitiveSymbolExportAudit,
       processingConfig,
@@ -287,7 +301,8 @@ function auditComponentPrimitiveSymbolExport(elements, supportExport) {
 function buildCanonicalSupportMarkerRvmExport(sourceContract, options = {}) {
   const materialId = options.materialId || MANAGED_STAGE_RVM_MATERIALS.SUPPORT;
   const supports = sourceContract.supports || [];
-  const nodes = supports.map((support, index) => buildSupportMarkerRvmNode(support, { material: materialId, index }));
+  const supportScale = options.supportScale ?? 1;
+  const nodes = supports.map((support, index) => buildSupportMarkerRvmNode(support, { material: materialId, index, supportScale }));
   const supportPrimitiveCount = nodes.reduce((sum, node) => sum + (node.primitives?.length || 0), 0);
   const RVM_CODE_BY_KIND = { pyramid: 1, box: 2, elbow: 4, cylinder: 8, sphere: 9 };
   const SUPPORT_ALLOWED_CODES = [2, 8, 9];
@@ -344,6 +359,89 @@ function explicitBendAttAttributes(contractOrRecord) {
     SYNTHETIC_1P5D_TRIM_ALLOWED: details.synthetic1p5DTrimAllowed ? 'YES' : 'NO',
     SYNTHETIC_1P5D_TRIM_BLOCKED: details.synthetic1p5DTrimBlocked ? 'YES' : 'NO'
   };
+}
+
+function buildManagedStageIsonoteAnnotationNodes(sourceContract, customIsonoteText = '', supportScale = 1) {
+  const supports = sourceContract?.supports || [];
+  const customByNode = new Map();
+  for (const rawLine of String(customIsonoteText || '').split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const match = line.match(/^([^,:=]+?)\s*[,:=]\s*(.+)$/);
+    if (!match) continue;
+    const key = match[1].trim().toUpperCase();
+    const val = match[2].trim();
+    if (!val || (key === 'NODE' && /^(ISONOTE|NOTE|TEXT)$/i.test(val))) continue;
+    customByNode.set(key.replace(/^N(?=\d+$)/, ''), val);
+  }
+  const boardReach = Math.max(0.9, Math.min(supportScale * 1.05, 1.85));
+  const boardSizeScale = Math.max(0.85, Math.min(Math.sqrt(supportScale), 1.6));
+  const seen = new Set();
+  const out = [];
+  for (const support of supports) {
+    const pos = point3(support?.positionMm);
+    if (!pos) continue;
+    const nodeKey = String(support?.node || support?.supportId || out.length + 1).trim();
+    if (seen.has(nodeKey)) continue;
+    seen.add(nodeKey);
+    const od = Math.max(Number(support?.pipeOdMm) || 100, 60);
+    const tag = String(support?.supportName || support?.name || support?.supportId || `N${nodeKey}`).trim();
+    const fam = String(support?.supportFamily || 'SUPPORT').trim();
+    const rawNote = customByNode.get(nodeKey.toUpperCase())
+      || customByNode.get(tag.toUpperCase())
+      || String(support?.isonoteText || support?.isonoteRawText || '').trim()
+      || `:/${tag} :ISONOTE '${fam}'`;
+    const boardPos = [
+      pos[0] + Math.max(od * 1.35, 150) * boardReach,
+      pos[1] + Math.max(od * 1.25, 140) * boardReach,
+      pos[2]
+    ];
+    const stemVec = [boardPos[0] - pos[0], boardPos[1] - pos[1], boardPos[2] - pos[2]];
+    const stemLen = Math.hypot(stemVec[0], stemVec[1], stemVec[2]) || 1;
+    out.push({
+      name: `ISONOTE_BOARD_NODE_${nodeKey}`,
+      reviewName: `ISONOTE_BOARD_NODE_${nodeKey}`,
+      material: 9,
+      position: boardPos,
+      attributes: {
+        NAME: `ISONOTE_BOARD_NODE_${nodeKey}`,
+        TYPE: 'ISONOTE_NAME_PLATE',
+        NODE: nodeKey,
+        SOURCE: 'STAGED_JSON_ISONOTE_OVERLAY',
+        SOURCE_NOTE_NAME: tag,
+        BOARD_TEXT: rawNote,
+        SUPPORT_SCALE: String(supportScale),
+        MATERIAL_ID: '9'
+      },
+      primitives: [
+        {
+          kind: 'box',
+          name: `ISONOTE_BOARD_BOX_${nodeKey}`,
+          center: boardPos,
+          direction: [0, 0, 1],
+          lengths: [
+            Math.max(od * 2.4, 240) * boardSizeScale,
+            Math.max(od * 0.08, 8) * boardSizeScale,
+            Math.max(od * 0.85, 88) * boardSizeScale
+          ],
+          material: 9,
+          exportedRvmGeometry: true
+        },
+        {
+          kind: 'cylinder',
+          name: `ISONOTE_CALLOUT_STEM_${nodeKey}`,
+          center: midpoint(pos, boardPos),
+          direction: [stemVec[0] / stemLen, stemVec[1] / stemLen, stemVec[2] / stemLen],
+          radius: Math.max(od * 0.032, 4.5),
+          length: stemLen,
+          material: 9,
+          exportedRvmGeometry: true
+        }
+      ],
+      children: []
+    });
+  }
+  return out;
 }
 
 function primitiveRecipeSummary(primitives) {

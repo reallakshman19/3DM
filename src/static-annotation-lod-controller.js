@@ -139,7 +139,7 @@ function prepareBoard(object, type, name) {
   object.userData.annotationStableJitter = object.userData.annotationStableJitter ?? stableJitter(name || type || 'annotation');
   object.renderOrder = Math.max(object.renderOrder || 0, isIsonote ? 140 : 112);
 
-  if (isIsonote) redrawIsonoteBoard(object);
+  if (isIsonote && !object.userData.preserveRvmCalloutLayout) redrawIsonoteBoard(object);
 
   applyMaterial(object, (material) => {
     material.depthTest = false;
@@ -258,6 +258,11 @@ function updateIsonoteBoards() {
   candidates.sort((a, b) => a.distance - b.distance || String(a.object.name).localeCompare(String(b.object.name)));
   const accepted = [];
   for (const candidate of candidates) {
+    if (candidate.object.userData?.preserveRvmCalloutLayout) {
+      candidate.object.quaternion.copy(camera.quaternion);
+      setManagedVisible(candidate.object, true);
+      continue;
+    }
     const spaced = accepted.every((other) => screenDistanceSq(candidate.screen, other.screen) >= ISONOTE_MIN_SCREEN_PX * ISONOTE_MIN_SCREEN_PX);
     if (accepted.length < ISONOTE_MAX_VISIBLE && spaced) {
       accepted.push(candidate);
@@ -418,6 +423,13 @@ function cameraRightVector() {
   right.y = 0;
   if (typeof right.normalize === 'function' && right.lengthSq?.() > 1e-8) right.normalize();
   return right;
+}
+
+function applyMaterial(object, visitor) {
+  const materials = Array.isArray(object?.material) ? object.material : [object?.material];
+  for (const material of materials) {
+    if (material) visitor(material);
+  }
 }
 
 function firstMaterial(object) {

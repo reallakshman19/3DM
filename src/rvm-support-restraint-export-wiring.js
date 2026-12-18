@@ -65,6 +65,7 @@ export function applySupportRestraintCatalogueExportParity(exportModel, model, o
       tangent: matchedRecord?.hostTangent || localTangent(elementByNode, nodeId),
       od: positiveNumber(matchedRecord?.hostOdMm, localOd(elementByNode, nodeId)),
       gapMm: record.gapMm,
+      supportScale: options.supportScale,
       material: supportNode.material,
       sourceClass: attrs.SOURCE_CLASS,
       node: nodeId
@@ -78,6 +79,7 @@ export function applySupportRestraintCatalogueExportParity(exportModel, model, o
     }));
     supportNode.attributes = {
       ...attrs,
+      SUPPORT_SCALE: String(options.supportScale ?? attrs.SUPPORT_SCALE ?? 1),
       SUPPORT_CATALOGUE_VISUAL: 'TRUE',
       SUPPORT_CATALOGUE_FAMILY: spec.family,
       SUPPORT_CATALOGUE_RECIPE_ID: spec.recipeId,

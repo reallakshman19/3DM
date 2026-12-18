@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { detectSourceType, parseMarkupSource } from '../src/source-parser.js';
 import { parseNativeUxmlXml, decodeXmlEntitiesOnce } from '../src/uxml-native-xml.js';
 import { convertInputXmlToRvmAtt } from '../src/rvm-converter.js';
+import { createRvmPreviewScene } from '../src/rvm-preview.js';
+import { convertManagedStageJsonToRvmAtt } from '../src/managed-stage-rvm-converter.js';
+import { createBmCiiManagedStageSampleJson } from '../src/managed-stage-bm-cii-json-sample-data.js';
 
 function escapeXml(str) {
   return String(str)
@@ -414,4 +417,107 @@ console.log('4) Testing negative & fail-closed guards (malformed XML, DTD/ENTITY
   }), { filename: 'no_od.uxml' }), /Missing required physical outside diameter/i);
 }
 
-console.log('✅ All native UXML import, unit, topology, negative guard, and RVM+ATT export tests passed.');
+console.log('5) Testing upgraded VALVE/REDUCER/FLANGE/TEE/OLET geometry, supportScale, & overlayIsonote (canvas + RVM + ATT)...');
+{
+  const wtRaw = fs.readFileSync('samples/WT01_C2.uxml', 'utf8');
+  const baseRes = convertInputXmlToRvmAtt(wtRaw, { filename: 'WT01_C2.uxml', supportScale: 1, overlayIsonote: false });
+  const scaledIsonoteRes = convertInputXmlToRvmAtt(wtRaw, {
+    filename: 'WT01_C2.uxml',
+    supportScale: 2,
+    overlayIsonote: true,
+    isonoteText: 'S-01: REST +Z FIELD CHECK'
+  });
+
+  const plantNodes = baseRes.exportModel.root.children.find((c) => c.attributes?.ROLE === 'PLANT_GEOMETRY')?.children || [];
+  const valveNode = plantNodes.find((n) => n.name.includes('VALVE'));
+  const redNode = plantNodes.find((n) => n.name.includes('RED1'));
+  const inletFlange = plantNodes.find((n) => n.name.includes('INLET_FLANGE'));
+  const outletFlange = plantNodes.find((n) => n.name.includes('OUTLET_FLANGE'));
+  const tee1Node = plantNodes.find((n) => n.name.includes('T1'));
+  const oletNode = plantNodes.find((n) => n.attributes?.ENGINEERING_TYPE === 'OLET');
+
+  assert.ok(valveNode, 'Expected VALVE node in WT01_C2');
+  assert.ok(valveNode.primitives.some((p) => p.name.includes('_NECK_1') && p.kind === 'snout'), 'VALVE has conical neck snout');
+  assert.ok(valveNode.primitives.some((p) => p.name.includes('_BONNET')), 'VALVE has bonnet cylinder');
+  assert.ok(valveNode.primitives.some((p) => p.name.includes('_STEM')), 'VALVE has stem cylinder');
+  const hwRim = valveNode.primitives.filter((p) => p.name.includes('_HW_RIM_'));
+  assert.equal(hwRim.length, 12, 'VALVE has 12-segment handwheel rim');
+  const maxHwZ = Math.max(...hwRim.map((p) => p.center[2]));
+  assert.ok(maxHwZ > 1650 && maxHwZ < 2000, `Expected upright handwheel Z around 1750-1900mm, got ${maxHwZ}`);
+
+  assert.ok(redNode, 'Expected RED1 reducer node');
+  assert.equal(redNode.primitives.length, 1);
+  assert.equal(redNode.primitives[0].kind, 'snout');
+  assert.ok(Math.abs(redNode.primitives[0].radiusBottom - 109.55) < 0.05);
+  assert.ok(Math.abs(redNode.primitives[0].radiusTop - 84.15) < 0.05);
+
+  assert.ok(inletFlange && outletFlange, 'Expected INLET_FLANGE and OUTLET_FLANGE');
+  assert.ok(inletFlange.primitives.some((p) => p.kind === 'snout' && p.name.includes('WELD_NECK_HUB')));
+  assert.equal(inletFlange.primitives.filter((p) => p.name.includes('_BOLT_')).length, 8);
+  const inFace = inletFlange.primitives.find((p) => p.name.includes('_FLANGE_FACE'));
+  const outFace = outletFlange.primitives.find((p) => p.name.includes('_FLANGE_FACE'));
+  assert.ok(inFace.center[0] > 820 && outFace.center[0] < 1180, 'Mating flange faces orient correctly toward valve gaskets');
+
+  assert.ok(tee1Node, 'Expected T1 TEE');
+  assert.ok(tee1Node.primitives.some((p) => p.kind === 'sphere' && p.name.includes('_CROTCH_BODY')));
+  assert.ok(tee1Node.primitives.some((p) => p.kind === 'snout' && p.name.includes('_BRANCH_SADDLE')));
+  assert.ok(oletNode && oletNode.primitives.some((p) => p.kind === 'snout' && p.name.includes('_OLET_SADDLE')));
+
+  // Verify rvmparser parses the multi-snout WT01_C2 RVM cleanly
+  const rvmParserPath = 'C:/Users/reall/.gemini/antigravity/brain/ee86f186-3f35-4f38-8ec0-7c7dfc3fb7d9/scratch/tools/rvmparser.exe';
+  if (fs.existsSync(rvmParserPath)) {
+    const wtReadbackDir = 'C:/Users/reall/.gemini/antigravity/brain/ee86f186-3f35-4f38-8ec0-7c7dfc3fb7d9/scratch/test-readback/wt01_c2';
+    fs.mkdirSync(wtReadbackDir, { recursive: true });
+    fs.writeFileSync(path.join(wtReadbackDir, 'wt.rvm'), Buffer.from(scaledIsonoteRes.rvm));
+    fs.writeFileSync(path.join(wtReadbackDir, 'wt.att'), scaledIsonoteRes.att, 'utf8');
+    const resParser = spawnSync(rvmParserPath, [
+      `--output-gltf=${path.join(wtReadbackDir, 'wt.glb')}`,
+      '--output-gltf-center=false',
+      '--output-gltf-rotate-z-to-y=false',
+      path.join(wtReadbackDir, 'wt.rvm'),
+      path.join(wtReadbackDir, 'wt.att')
+    ], { encoding: 'utf8' });
+    assert.equal(resParser.status, 0, `rvmparser exited with ${resParser.status}: ${resParser.stderr}`);
+    const combinedOut = `${resParser.stdout || ''}\n${resParser.stderr || ''}`;
+    const snoutMatch = combinedOut.match(/Snouts\s+(\d+)/);
+    assert.ok(snoutMatch && Number(snoutMatch[1]) >= 8, `Expected >=8 Snouts in rvmparser output, got: ${snoutMatch?.[0]}`);
+  }
+
+  // Verify supportScale doubles support extents in both exportModel and canvas preview
+  const supportLenAvg = (exportModel) => {
+    const supGroup = exportModel.root.children.find((c) => c.attributes?.ROLE === 'SUPPORTS_RESTRAINTS');
+    const stems = (supGroup?.children || []).flatMap((n) => n.primitives || []).filter((p) => p.kind === 'cylinder');
+    return stems.reduce((sum, p) => sum + Number(p.length || 0), 0) / Math.max(stems.length, 1);
+  };
+  const ratio = supportLenAvg(scaledIsonoteRes.exportModel) / supportLenAvg(baseRes.exportModel);
+  assert.ok(ratio > 1.9 && ratio < 2.1, `Expected supportScale=2 to double support stem lengths (~2.0x), got ${ratio}`);
+
+  // Verify ISONOTE overlay appears in RVM+ATT and canvas preview with custom override preserved
+  const baseBoards = baseRes.exportModel.root.children.find((c) => c.attributes?.ROLE === 'ANNOTATIONS')?.children?.filter((n) => n.attributes?.TYPE === 'ISONOTE_NAME_PLATE') || [];
+  const scaledBoards = scaledIsonoteRes.exportModel.root.children.find((c) => c.attributes?.ROLE === 'ANNOTATIONS')?.children?.filter((n) => n.attributes?.TYPE === 'ISONOTE_NAME_PLATE') || [];
+  assert.equal(baseBoards.length, 0);
+  assert.equal(scaledBoards.length, 11);
+  assert.ok(scaledBoards.some((b) => b.primitives.some((p) => p.name.includes('ISONOTE_CALLOUT_STEM_'))), 'ISONOTE node includes callout stem cylinder');
+  assert.ok(scaledIsonoteRes.att.includes("TYPE := 'ISONOTE_NAME_PLATE'"));
+  assert.ok(scaledIsonoteRes.att.includes('REST +Z FIELD CHECK'));
+  assert.ok(scaledIsonoteRes.att.includes("SUPPORT_SCALE := '2'"));
+
+  const scaledScene = createRvmPreviewScene(scaledIsonoteRes.exportModel, { recenter: false, showIsonoteBoards: true });
+  const textBoards = [];
+  scaledScene.traverse((obj) => {
+    if (obj.name?.endsWith('_TEXT_BOARD')) textBoards.push(obj);
+  });
+  assert.equal(textBoards.length, 11, 'Canvas scene renders all 11 ISONOTE text boards');
+  assert.ok(textBoards.every((b) => b.userData?.preserveRvmCalloutLayout === true), 'ISONOTE boards opt out of tiny clamping');
+
+  // Verify StagedJSON BM_CII supports scaling + ISONOTE overlay as well
+  const bmSource = createBmCiiManagedStageSampleJson();
+  const bmBase = convertManagedStageJsonToRvmAtt(bmSource, { filename: 'BM_CII_INPUT_managed_stage.json' });
+  const bmScaled = convertManagedStageJsonToRvmAtt(bmSource, { filename: 'BM_CII_INPUT_managed_stage.json', supportScale: 2, overlayIsonote: true });
+  assert.equal(bmBase.audit.isonoteBoardCount, 0);
+  assert.ok(bmScaled.audit.isonoteBoardCount > 0, 'StagedJSON overlayIsonote emits ISONOTE boards');
+  assert.equal(bmScaled.audit.supportScale, 2);
+  assert.ok(bmScaled.att.includes("TYPE := 'ISONOTE_NAME_PLATE'"));
+}
+
+console.log('✅ All native UXML import, unit, topology, negative guard, fitting geometry, scaling, and RVM+ATT export tests passed.');

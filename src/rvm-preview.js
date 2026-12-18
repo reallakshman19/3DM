@@ -95,19 +95,25 @@ function createAnnotationOverlay(node) {
   }
 
   if (attributes.TYPE === 'ISONOTE_NAME_PLATE') {
+    const rawScale = Number(attributes.SUPPORT_SCALE);
+    const sScale = Number.isFinite(rawScale) && rawScale > 0 ? Math.min(4, Math.max(0.4, rawScale)) : 1;
+    const planeScale = Math.max(46, Math.min(115, 68 * Math.sqrt(sScale)));
     const board = createTextPlane(attributes.BOARD_TEXT || attributes.SOURCE_NOTE_NAME || '', {
-      width: 860,
-      height: 260,
+      width: 960,
+      height: 240,
       fontSize: 30,
-      scale: 38,
+      scale: planeScale,
       name: `${node.name}_TEXT_BOARD`,
-      bg: 'rgba(33,27,46,0.94)',
+      bg: 'rgba(28,23,41,0.95)',
       border: '#f9a825'
     });
-    board.position.copy(center.clone().add(new THREE.Vector3(0, 64, 0)));
+    board.position.copy(center);
     board.material.depthTest = false;
-    board.renderOrder = 20;
-    board.userData = normalizeUserData(attributes);
+    board.renderOrder = 21;
+    board.userData = {
+      ...normalizeUserData(attributes),
+      preserveRvmCalloutLayout: true
+    };
     return board;
   }
 

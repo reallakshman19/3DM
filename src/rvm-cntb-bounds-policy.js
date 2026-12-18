@@ -197,6 +197,17 @@ function primitiveLocalBbox(primitive, path) {
     const half = positiveNumber(primitive.height, `${path}.height`) / 2;
     return [-radiusX, -radiusY, -half, radiusX, radiusY, half];
   }
+  if (primitive.kind === 'snout') {
+    const rBottom = nonNegativeNumber(primitive.radiusBottom, `${path}.radiusBottom`);
+    const rTop = nonNegativeNumber(primitive.radiusTop, `${path}.radiusTop`);
+    if (!(rBottom > 0 || rTop > 0)) throw new Error(`${path} snout requires positive radiusBottom or radiusTop`);
+    const offsetX = Number.isFinite(Number(primitive.offsetX)) ? Number(primitive.offsetX) : 0;
+    const offsetY = Number.isFinite(Number(primitive.offsetY)) ? Number(primitive.offsetY) : 0;
+    const half = positiveNumber(primitive.height, `${path}.height`) / 2;
+    const radiusX = Math.max(rBottom, rTop + Math.abs(offsetX));
+    const radiusY = Math.max(rBottom, rTop + Math.abs(offsetY));
+    return [-radiusX, -radiusY, -half, radiusX, radiusY, half];
+  }
   if (primitive.kind === 'sphere') {
     const radius = positiveNumber(primitive.diameter, `${path}.diameter`) / 2;
     return [-radius, -radius, -radius, radius, radius, radius];
@@ -332,6 +343,12 @@ function positiveArray(value, length, context) {
 function positiveNumber(value, context) {
   const parsed = Number(value);
   if (!Number.isFinite(parsed) || parsed <= 0) throw new Error(`${context} must be a positive finite number`);
+  return parsed;
+}
+
+function nonNegativeNumber(value, context) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0) throw new Error(`${context} must be a non-negative finite number`);
   return parsed;
 }
 

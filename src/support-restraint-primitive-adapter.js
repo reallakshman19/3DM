@@ -31,16 +31,17 @@ export function assertSupportRestraintWriterSafePrimitives(primitives) {
 }
 
 function buildByFamily(record, spec, base) {
-  const { point, tangent, od, contactRadius, gap, symbolLength, arrowRadius, material, prefix } = base;
+  const { point, tangent, od, contactRadius, gap, symbolLength, arrowRadius, material, prefix, supportScale, restUp } = base;
+  const upDir = restUp || [0, 1, 0];
   if (spec.family === 'REST') {
-    const tip = add(point, [0, -contactRadius - gap, 0]);
-    return arrowTowardTip(`${prefix}_PLUS_Y`, tip, [0, 1, 0], symbolLength, arrowRadius, material, 'REST_ARROW');
+    const tip = add(point, scale(upDir, -contactRadius - gap));
+    return arrowTowardTip(`${prefix}_PLUS_Y`, tip, upDir, symbolLength, arrowRadius, material, 'REST_ARROW');
   }
   if (spec.family === 'HOLDDOWN') {
-    const topTip = add(point, [0, contactRadius + gap, 0]);
-    const bottomTip = add(point, [0, -contactRadius - gap, 0]);
-    return arrowTowardTip(`${prefix}_DOWN`, topTip, [0, -1, 0], symbolLength, arrowRadius, material, 'HOLDDOWN_DOWN')
-      .concat(arrowTowardTip(`${prefix}_UP`, bottomTip, [0, 1, 0], symbolLength, arrowRadius, material, 'HOLDDOWN_UP'));
+    const topTip = add(point, scale(upDir, contactRadius + gap));
+    const bottomTip = add(point, scale(upDir, -contactRadius - gap));
+    return arrowTowardTip(`${prefix}_DOWN`, topTip, scale(upDir, -1), symbolLength, arrowRadius, material, 'HOLDDOWN_DOWN')
+      .concat(arrowTowardTip(`${prefix}_UP`, bottomTip, upDir, symbolLength, arrowRadius, material, 'HOLDDOWN_UP'));
   }
   if (spec.family === 'GUIDE') {
     return guideAxesForTangent(tangent).flatMap((axis) => {
@@ -74,9 +75,10 @@ function buildByFamily(record, spec, base) {
     return arrowTowardTip(`${prefix}_${String(record.axis || 'AXIS').replace(/[^A-Za-z0-9_+-]+/g, '_')}`, tip, scale(dir, -1), symbolLength, arrowRadius, material, 'AXIS_RESTRAINT_ARROW');
   }
   if (spec.family === 'SPRING') {
-    return springStack(prefix, add(point, [0, -contactRadius - gap - symbolLength * 0.65, 0]), tangent, od, material, spec.coilCount || 5);
+    return springStack(prefix, add(point, scale(upDir, -contactRadius - gap - symbolLength * 0.65)), tangent, od, material, spec.coilCount || 5, supportScale);
   }
-  return [boxPrimitive(`${prefix}_UNKNOWN_BOX`, add(point, [0, Math.max(od, 100), od * 0.65]), [od * 0.5, od * 0.5, od * 0.5], material, 'UNKNOWN_WARNING_BOX')];
+  const boxExtent = od * 0.5 * supportScale;
+  return [boxPrimitive(`${prefix}_UNKNOWN_BOX`, add(point, scale(upDir, Math.max(od, 100) * supportScale)), [boxExtent, boxExtent, boxExtent], material, 'UNKNOWN_WARNING_BOX')];
 }
 
 function normalizeContext(record, context, spec) {
@@ -85,8 +87,14 @@ function normalizeContext(record, context, spec) {
   const tangent = normalize(vector3(context.tangent ?? record?.tangent, [1, 0, 0]));
   const gapMm = Number(context.gapMm ?? record?.gapMm);
   const gap = Number.isFinite(gapMm) ? gapMm * 10 : 0;
-  const symbolLength = Math.max(od * spec.symbolLengthFactor, spec.minimumSymbolLength);
-  const arrowRadius = Math.max(od * spec.arrowRadiusFactor, spec.minimumArrowRadius);
+  const rawScale = Number(context.supportScale ?? record?.supportScale);
+  const supportScale = Number.isFinite(rawScale) && rawScale > 0 ? Math.min(10, Math.max(0.1, rawScale)) : 1;
+  const symbolLength = Math.max(od * spec.symbolLengthFactor, spec.minimumSymbolLength) * supportScale;
+  const arrowRadius = Math.max(od * spec.arrowRadiusFactor, spec.minimumArrowRadius) * supportScale;
+  const axisToken = String(record?.axis || context.axis || '').trim().toUpperCase();
+  const restUp = axisToken === 'GLOBAL_Z' || axisToken === '+Z' || axisToken === '-Z' || axisToken === 'Z'
+    ? [0, 0, 1]
+    : [0, 1, 0];
   const safeNode = String(record?.node ?? context.node ?? 'NODE').replace(/[^A-Za-z0-9_+-]+/g, '_');
   const sourceClass = String(record?.sourceClass || context.sourceClass || 'SUPPORT').replace(/[^A-Za-z0-9_+-]+/g, '_');
   return {
@@ -96,6 +104,8 @@ function normalizeContext(record, context, spec) {
     contactRadius: od / 2,
     visualLane: od * 2 / 3,
     gap,
+    supportScale,
+    restUp,
     symbolLength,
     arrowRadius,
     material: context.material ?? record?.material ?? 0,
@@ -172,10 +182,10 @@ function boxPrimitive(name, center, lengths, material, role) {
   };
 }
 
-function springStack(prefix, center, tangent, od, material, count) {
-  const spacing = Math.max(od * 0.18, 18);
-  const radius = Math.max(od * 0.06, 6);
-  const length = Math.max(od * 0.55, 45);
+function springStack(prefix, center, tangent, od, material, count, supportScale = 1) {
+  const spacing = Math.max(od * 0.18, 18) * supportScale;
+  const radius = Math.max(od * 0.06, 6) * supportScale;
+  const length = Math.max(od * 0.55, 45) * supportScale;
   const lateral = orthogonal(tangent);
   const primitives = [];
   for (let index = 0; index < count; index += 1) {

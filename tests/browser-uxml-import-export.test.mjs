@@ -237,6 +237,44 @@ try {
     assert.ok(fs.statSync(path.join(dlDir, 'WT01_C2.glb')).size > 10000);
   }
 
+  console.log('Browser Check 2b: Adjust Support Scale (2x) + Overlay ISONOTE -> live canvas & RVM/ATT update...');
+  await page.fill('#supportScaleInput', '2');
+  await page.dispatchEvent('#supportScaleInput', 'change');
+  await page.check('#overlayIsonoteToggle');
+  await page.waitForFunction(() => {
+    const s = document.getElementById('conversionStatus')?.textContent || '';
+    return s.includes('supScale=2x') && s.includes('ISONOTE=11');
+  }, null, { timeout: 15000 });
+  const updatedCanvas = await page.evaluate(() => {
+    const root = window.__viewerApi?.getModelRoot?.();
+    let boards = 0;
+    let snouts = 0;
+    let hwRims = 0;
+    root?.traverse?.((obj) => {
+      if (obj.name?.endsWith('_TEXT_BOARD')) boards += 1;
+      if (obj.isMesh && /(_CONICAL_BODY|_WELD_NECK_HUB|_NECK_\d+|_BRANCH_SADDLE|_OLET_SADDLE)$/.test(obj.name || '')) snouts += 1;
+      if (obj.isMesh && /_HW_RIM_\d+$/.test(obj.name || '')) hwRims += 1;
+    });
+    return { boards, snouts, hwRims };
+  });
+  assert.equal(updatedCanvas.boards, 11, 'Canvas renders all 11 ISONOTE boards when Overlay ISONOTE is enabled');
+  assert.ok(updatedCanvas.snouts >= 8, `Canvas renders upgraded snout geometry on UXML fittings (got ${updatedCanvas.snouts})`);
+  assert.equal(updatedCanvas.hwRims, 12, 'Canvas renders 12-segment valve handwheel rim');
+  const scaledDl = await captureDownloadsForClicks(page, ['#downloadRvmBtn', '#downloadAttBtn', '#downloadAuditBtn']);
+  const scaledAudit = JSON.parse(scaledDl[2].bytes.toString('utf8'));
+  assert.equal(scaledAudit.supportScale, 2);
+  assert.equal(scaledAudit.isonoteBoardCount, 11);
+  assert.ok(scaledDl[1].bytes.toString('utf8').includes("TYPE := 'ISONOTE_NAME_PLATE'"));
+  assert.ok(scaledDl[1].bytes.toString('utf8').includes("SUPPORT_SCALE := '2'"));
+  // Restore default UI options before downstream checks
+  await page.fill('#supportScaleInput', '1');
+  await page.dispatchEvent('#supportScaleInput', 'change');
+  await page.uncheck('#overlayIsonoteToggle');
+  await page.waitForFunction(() => {
+    const a = window.__3D_MARKUP_MANAGED_STAGE_JSON_UI__?.getActiveArtifact?.()?.audit;
+    return a && a.supportScale === 1 && a.isonoteBoardCount === 0;
+  }, null, { timeout: 15000 });
+
   console.log('Browser Check 3: Upload malformed & bad-unit .uxml -> error shown & prior WT01_C2 export preserved...');
   for (const badPath of [malformedPath, badUnitPath]) {
     await page.setInputFiles('#xmlFile', badPath);
@@ -322,14 +360,9 @@ try {
   ]);
   assert.ok(pilotDl.suggestedFilename().endsWith('.rvm'), `Expected StagedJSON Export V2 RVM download, got ${pilotDl.suggestedFilename()}`);
 
-  const unexpectedPageErrors = pageErrors.filter((msg) => !msg.includes('applyMaterial is not defined'));
-  const unexpectedConsoleErrors = consoleErrors.filter((msg) => !msg.includes('applyMaterial is not defined'));
-  if (pageErrors.length) {
-    console.log('   Note: observed pre-existing static-annotation-lod-controller pageError count:', pageErrors.length);
-  }
-  assert.equal(unexpectedPageErrors.length, 0, `Unexpected page errors: ${unexpectedPageErrors.join(' | ')}`);
-  assert.equal(unexpectedConsoleErrors.length, 0, `Unexpected console errors: ${unexpectedConsoleErrors.join(' | ')}`);
-  console.log('✅ All browser Playwright E2E checks passed (0 UXML/controller errors).');
+  assert.equal(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join(' | ')}`);
+  assert.equal(consoleErrors.length, 0, `Unexpected console errors: ${consoleErrors.join(' | ')}`);
+  console.log('✅ All browser Playwright E2E checks passed (0 page/console errors).');
 } finally {
   await browser.close();
   fs.rmSync(tmpDir, { recursive: true, force: true });
