@@ -215,6 +215,8 @@ try {
   assert.ok(wtDownloads[0].bytes.byteLength > 1000, 'Downloaded WT01_C2.rvm must be non-empty');
   assert.ok(wtDownloads[1].bytes.toString('utf8').includes('CADC_Attributes_File'), 'Downloaded WT01_C2.att valid header');
   const wtAudit = JSON.parse(wtDownloads[2].bytes.toString('utf8'));
+  assert.equal(wtAudit.componentCount, 25);
+  assert.equal(wtAudit.uxml.synthesizedCornerElbowCount, 4);
   assert.equal(wtAudit.uxml.physicalSupportCount, 11);
   assert.equal(wtAudit.uxml.restraintCount, 12);
 

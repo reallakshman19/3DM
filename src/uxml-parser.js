@@ -194,6 +194,7 @@ export function parseUxmlDocument(doc, options = {}) {
 
   const elements = [];
   const omittedItems = [];
+  const cornerElbowCandidates = [];
   const warnings = [...unitInfo.errors];
   const countsByFamily = {};
 
@@ -204,13 +205,7 @@ export function parseUxmlDocument(doc, options = {}) {
     if (isSupportComponent(component)) continue;
 
     if (isVisualCornerPlaceholder(component)) {
-      omittedItems.push({
-        id: component.id || component.name || 'ELBOW_CORNER',
-        type: rawType,
-        reason: 'Provisional VISUAL_CORNER_ONLY corner overlay omitted (adjacent pipes meet at corner node).',
-        diagnostics: component.diagnostics || []
-      });
-      warnings.push(`Omitted provisional VISUAL_CORNER_ONLY corner overlay "${component.id || component.name}".`);
+      cornerElbowCandidates.push(component);
       continue;
     }
 
@@ -239,6 +234,19 @@ export function parseUxmlDocument(doc, options = {}) {
 
   // Enrich multi-port components (e.g. REDUCER large end from connected pipe, VALVE OD from connected pipe)
   propagateConnectedPhysicalOds(elements, components, ports, connectionAudit.declared, resolvedComponentOdMap);
+
+  const elbowResult = reconstructCornerElbowsAndTrimPipes({
+    cornerElbowCandidates,
+    elements,
+    anchors,
+    ports,
+    ensureNode,
+    pipelineByRef,
+    unitInfo,
+    resolvedComponentOdMap,
+    omittedItems,
+    warnings
+  });
 
   const supportResult = reconcileUxmlSupports({
     doc,
@@ -292,6 +300,8 @@ export function parseUxmlDocument(doc, options = {}) {
       },
       countsByFamily,
       exportedComponentCount: elementCount,
+      synthesizedCornerElbowCount: elbowResult.renderedCount,
+      trimmedPipeCount: elbowResult.trimmedPipeCount,
       physicalSupportCount,
       restraintCount,
       declaredConnectionCount: connectionAudit.declared.length,
@@ -503,8 +513,12 @@ function buildElement(component, segment, from, to, anchors, ports, pipelineByRe
   const boreInfo = chooseElementBore(component, segment, unitInfo);
   const geomInfo = resolveComponentGeometry(component, segment, boreInfo, unitInfo, odMap.get(String(component.id || '')));
 
+  const ep1Anchor = findRoleAnchor(component, 'START', anchors, ports);
+  const ep2Anchor = findRoleAnchor(component, 'END', anchors, ports);
   const cpAnchor = findRoleAnchor(component, 'CP', anchors, ports);
   const branchAnchor = findRoleAnchor(component, 'BRANCH', anchors, ports);
+  const ep1PointMm = ep1Anchor && pointFrom(ep1Anchor.point) ? scalePoint(pointFrom(ep1Anchor.point), unitInfo.coordFactor) : null;
+  const ep2PointMm = ep2Anchor && pointFrom(ep2Anchor.point) ? scalePoint(pointFrom(ep2Anchor.point), unitInfo.coordFactor) : null;
   const cpPointMm = cpAnchor && pointFrom(cpAnchor.point) ? scalePoint(pointFrom(cpAnchor.point), unitInfo.coordFactor) : null;
   const branchPointMm = branchAnchor && pointFrom(branchAnchor.point) ? scalePoint(pointFrom(branchAnchor.point), unitInfo.coordFactor) : null;
 
@@ -539,6 +553,8 @@ function buildElement(component, segment, from, to, anchors, ports, pipelineByRe
     branchBoreMm: boreInfo.branchValueMm,
     startBore: boreInfo.startRaw || '',
     endBore: boreInfo.endRaw || '',
+    ep1PointMm,
+    ep2PointMm,
     cpPointMm,
     branchPointMm,
     cpAnchorId: cpAnchor?.id || '',
@@ -660,7 +676,7 @@ function resolveComponentGeometry(component, segment, boreInfo, unitInfo, preRes
   const flangeHubBaseOdMm = positiveFinite(eng.flangeHubBaseOdMm);
   const flangeHubEndOdMm = positiveFinite(eng.flangeHubEndOdMm);
   const flangeHubLengthMm = positiveFinite(eng.flangeHubLengthMm);
-  const bendRadiusMm = positiveFinite(eng.bendRadiusMm ?? raw.bendRadiusMm) ?? firstPositiveLength([[raw.RADI ?? raw.BEND_RADIUS, lengthFactor, 'raw.BEND_RADIUS']])?.valueMm ?? null;
+  const bendRadiusMm = positiveFinite(eng.bendRadiusMm ?? raw['BEND-RADIUS-MM'] ?? raw.bendRadiusMm) ?? firstPositiveLength([[raw.RADI ?? raw.BEND_RADIUS, lengthFactor, 'raw.BEND_RADIUS']])?.valueMm ?? null;
   const bendAngleDeg = positiveFinite(eng.bendAngleDeg ?? raw.bendAngleDeg ?? raw.ANGLE ?? raw.ANGL ?? raw.BEND_ANGLE);
   const weightKg = positiveFinite(dims.weightKg ?? raw['DRY-MASS-KG'] ?? raw.dryMassKg);
 
@@ -706,6 +722,175 @@ function propagateConnectedPhysicalOds(elements, components, ports, declaredConn
       elB.props.odSource = `connected:${elA.id}`;
     }
   }
+}
+
+function reconstructCornerElbowsAndTrimPipes({
+  cornerElbowCandidates,
+  elements,
+  anchors,
+  ports,
+  ensureNode,
+  pipelineByRef,
+  unitInfo,
+  resolvedComponentOdMap,
+  omittedItems,
+  warnings
+}) {
+  if (!cornerElbowCandidates.length) return { renderedCount: 0, trimmedPipeCount: 0 };
+
+  const pipes = elements.filter((el) => String(el.rawType || el.type).toUpperCase() === 'PIPE');
+  const pipeBySegRef = new Map();
+  for (const p of pipes) {
+    const segRef = p.sourceComponent?.rawAttributes?.SEGMENT_ID || p.sourceComponent?.rawAttributes?.segmentId;
+    if (segRef) pipeBySegRef.set(String(segRef), p);
+    if (p.sourceComponent?.id) pipeBySegRef.set(String(p.sourceComponent.id), p);
+  }
+
+  let renderedCount = 0;
+  const trimmedPipes = new Set();
+
+  for (const component of cornerElbowCandidates) {
+    const rawType = rawComponentType(component);
+    const ep1Anchor = findRoleAnchor(component, 'START', anchors, ports);
+    const cpAnchor = findRoleAnchor(component, 'CP', anchors, ports);
+    const ep2Anchor = findRoleAnchor(component, 'END', anchors, ports);
+
+    const ep1Raw = pointFrom(ep1Anchor?.point);
+    const cpRaw = pointFrom(cpAnchor?.point);
+    const ep2Raw = pointFrom(ep2Anchor?.point);
+    if (!ep1Anchor || !cpAnchor || !ep2Anchor || !ep1Raw || !cpRaw || !ep2Raw) {
+      omittedItems.push({
+        id: component.id || component.name || 'ELBOW_CORNER',
+        type: rawType,
+        reason: 'Provisional corner elbow missing valid EP1/CP/EP2 anchor points.',
+        diagnostics: component.diagnostics || []
+      });
+      warnings.push(`Omitted corner elbow "${component.id || component.name}": missing EP1/CP/EP2 points.`);
+      continue;
+    }
+
+    const ep1Mm = scalePoint(ep1Raw, unitInfo.coordFactor);
+    const cpMm = scalePoint(cpRaw, unitInfo.coordFactor);
+    const ep2Mm = scalePoint(ep2Raw, unitInfo.coordFactor);
+
+    const d1x = cpMm[0] - ep1Mm[0];
+    const d1y = cpMm[1] - ep1Mm[1];
+    const d1z = cpMm[2] - ep1Mm[2];
+    const len1 = Math.hypot(d1x, d1y, d1z);
+
+    const d2x = ep2Mm[0] - cpMm[0];
+    const d2y = ep2Mm[1] - cpMm[1];
+    const d2z = ep2Mm[2] - cpMm[2];
+    const len2 = Math.hypot(d2x, d2y, d2z);
+
+    const crossMag = Math.hypot(
+      d1y * d2z - d1z * d2y,
+      d1z * d2x - d1x * d2z,
+      d1x * d2y - d1y * d2x
+    );
+    const sinTheta = (len1 > 1e-3 && len2 > 1e-3) ? crossMag / (len1 * len2) : 0;
+
+    if (!(len1 > 1e-3 && len2 > 1e-3 && sinTheta > 1e-4)) {
+      omittedItems.push({
+        id: component.id || component.name || 'ELBOW_CORNER',
+        type: rawType,
+        reason: 'Degenerate or collinear preview corner anchors.',
+        diagnostics: component.diagnostics || []
+      });
+      warnings.push(`Omitted degenerate corner elbow "${component.id || component.name}".`);
+      continue;
+    }
+
+    const raw = component.rawAttributes || {};
+    const prevPipe = pipeBySegRef.get(String(raw.PREV_SEGMENT_ID || ''))
+      || findPipeTouchingCorner(pipes, cpMm, [d1x / len1, d1y / len1, d1z / len1], component.pipelineRef);
+    const nextPipe = pipeBySegRef.get(String(raw.NEXT_SEGMENT_ID || ''))
+      || findPipeTouchingCorner(pipes, cpMm, [d2x / len2, d2y / len2, d2z / len2], component.pipelineRef);
+
+    const fromNode = ensureNode(ep1Anchor.id, ep1Mm, `${component.id} EP1`);
+    const toNode = ensureNode(ep2Anchor.id, ep2Mm, `${component.id} EP2`);
+    const elbowEl = buildElement(component, null, fromNode, toNode, anchors, ports, pipelineByRef, unitInfo, resolvedComponentOdMap);
+
+    if (elbowEl.props.odMm == null) {
+      const hostOd = positiveFinite(prevPipe?.props?.odMm ?? nextPipe?.props?.odMm);
+      if (hostOd != null) {
+        elbowEl.props.odMm = hostOd;
+        elbowEl.props.odSource = prevPipe?.props?.odMm ? `prevPipe:${prevPipe.id}` : `nextPipe:${nextPipe.id}`;
+      }
+    }
+
+    if (!(elbowEl.props.odMm > 0)) {
+      omittedItems.push({
+        id: component.id || component.name || 'ELBOW_CORNER',
+        type: rawType,
+        reason: 'Unresolved outside diameter (odMm) on corner elbow.',
+        diagnostics: component.diagnostics || []
+      });
+      warnings.push(`Omitted corner elbow "${component.id || component.name}": unresolved OD.`);
+      continue;
+    }
+
+    elbowEl.props.synthesizedFromPreviewCorner = true;
+    elbowEl.props.ep1PointMm = ep1Mm;
+    elbowEl.props.cpPointMm = cpMm;
+    elbowEl.props.ep2PointMm = ep2Mm;
+    if (!elbowEl.props.bendRadius) elbowEl.props.bendRadius = Math.min(len1, len2);
+
+    if (trimPipeEndpointAtCorner(prevPipe, cpMm, ep1Mm)) trimmedPipes.add(prevPipe);
+    if (trimPipeEndpointAtCorner(nextPipe, cpMm, ep2Mm)) trimmedPipes.add(nextPipe);
+
+    elements.push(elbowEl);
+    renderedCount += 1;
+  }
+
+  if (renderedCount > 0) {
+    warnings.push(`Synthesized ${renderedCount} curved VISUAL_CORNER_ONLY elbow(s) using EP1/CP/EP2 anchors and trimmed ${trimmedPipes.size} adjacent pipe run(s).`);
+  }
+  return { renderedCount, trimmedPipeCount: trimmedPipes.size };
+}
+
+function findPipeTouchingCorner(pipes, cpMm, dirUnit, pipelineRef) {
+  let best = null;
+  let bestScore = -1;
+  for (const pipe of pipes) {
+    if (pipelineRef && pipe.props?.pipelineRef && pipe.props.pipelineRef !== pipelineRef) continue;
+    const pStart = [pipe.from.x, pipe.from.y, pipe.from.z];
+    const pEnd = [pipe.to.x, pipe.to.y, pipe.to.z];
+    const dStart = Math.hypot(pStart[0] - cpMm[0], pStart[1] - cpMm[1], pStart[2] - cpMm[2]);
+    const dEnd = Math.hypot(pEnd[0] - cpMm[0], pEnd[1] - cpMm[1], pEnd[2] - cpMm[2]);
+    if (dStart > 2 && dEnd > 2) continue;
+    const len = Math.hypot(pipe.dx, pipe.dy, pipe.dz);
+    if (len < 1e-3) continue;
+    const dot = Math.abs((pipe.dx * dirUnit[0] + pipe.dy * dirUnit[1] + pipe.dz * dirUnit[2]) / len);
+    if (dot > 0.99 && dot > bestScore) {
+      best = pipe;
+      bestScore = dot;
+    }
+  }
+  return best;
+}
+
+function trimPipeEndpointAtCorner(pipe, cpMm, tangentPtMm) {
+  if (!pipe) return false;
+  const startPt = pipe.props.trimmedStartMm || [pipe.from.x, pipe.from.y, pipe.from.z];
+  const endPt = pipe.props.trimmedEndMm || [pipe.to.x, pipe.to.y, pipe.to.z];
+  const dFrom = Math.hypot(pipe.from.x - cpMm[0], pipe.from.y - cpMm[1], pipe.from.z - cpMm[2]);
+  const dTo = Math.hypot(pipe.to.x - cpMm[0], pipe.to.y - cpMm[1], pipe.to.z - cpMm[2]);
+
+  if (dTo <= dFrom && dTo <= 2) {
+    const newLen = Math.hypot(tangentPtMm[0] - startPt[0], tangentPtMm[1] - startPt[1], tangentPtMm[2] - startPt[2]);
+    if (newLen > 1e-2) {
+      pipe.props.trimmedEndMm = tangentPtMm;
+      return true;
+    }
+  } else if (dFrom < dTo && dFrom <= 2) {
+    const newLen = Math.hypot(endPt[0] - tangentPtMm[0], endPt[1] - tangentPtMm[1], endPt[2] - tangentPtMm[2]);
+    if (newLen > 1e-2) {
+      pipe.props.trimmedStartMm = tangentPtMm;
+      return true;
+    }
+  }
+  return false;
 }
 
 function extractConnections(components, ports, supports, anchors, segments, isNativeStrict) {

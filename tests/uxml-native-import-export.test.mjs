@@ -361,13 +361,23 @@ console.log('3) Testing repeated display node labels, branch topology, support r
   assert.ok(res.att.includes("HOST_COMPONENT_ID := 'P_BR'"), 'ATT carries explicit support host ID');
   assert.ok(res.att.includes("GAP_MM := '4'"), 'ATT carries additional restraint gap');
 
-  // Verify bundled WT01_C2.uxml full conversion & CAD-editor source.uxml intake
+  // Verify bundled WT01_C2.uxml full conversion with curved corner elbows + trimmed pipes
   const wtRaw = fs.readFileSync('samples/WT01_C2.uxml', 'utf8');
   const wtRes = convertInputXmlToRvmAtt(wtRaw, { filename: 'WT01_C2.uxml' });
-  assert.equal(wtRes.audit.componentCount, 21);
+  assert.equal(wtRes.audit.componentCount, 25);
   assert.equal(wtRes.audit.supportCount, 12);
   assert.equal(wtRes.audit.uxml.physicalSupportCount, 11);
-  assert.equal(wtRes.audit.uxml.omittedItems.length, 4);
+  assert.equal(wtRes.audit.uxml.synthesizedCornerElbowCount, 4);
+  assert.equal(wtRes.audit.uxml.trimmedPipeCount, 7);
+  assert.equal(wtRes.audit.uxml.omittedItems.length, 0);
+  const vPipe = wtRes.model.elements.find((e) => e.id.includes('85b1ee96'));
+  assert.deepEqual(vPipe.props.trimmedStartMm, [3000, 0, 1250]);
+  assert.deepEqual(vPipe.props.trimmedEndMm, [3000, 0, 3750]);
+  const plantGroup = wtRes.exportModel.root.children.find((c) => c.attributes?.ROLE === 'PLANT_GEOMETRY');
+  const elbowNodes = plantGroup.children.filter((c) => c.attributes?.ENGINEERING_TYPE === 'BEND');
+  assert.equal(elbowNodes.length, 4);
+  assert.equal(elbowNodes[0].primitives.length, 12);
+  assert.equal(elbowNodes[0].material, 6);
   assert.equal(wtRes.audit.navisworks.recommendedBaseName, 'WT01_C2');
 }
 

@@ -231,13 +231,20 @@ function createUxmlComponentNode(element, elementByNode) {
   const primitives = [];
 
   if (rawType === 'PIPE') {
+    const pipeStart = Array.isArray(element.props?.trimmedStartMm) ? element.props.trimmedStartMm : fullStart;
+    const pipeEnd = Array.isArray(element.props?.trimmedEndMm) ? element.props.trimmedEndMm : fullEnd;
+    const pipeDelta = sub(pipeEnd, pipeStart);
+    const pipeLength = vecLength(pipeDelta);
+    if (!(pipeLength > 1e-6)) {
+      throw new Error(`Degenerate zero-length endpoints after elbow trimming on UXML PIPE "${element.id}".`);
+    }
     primitives.push({
       kind: 'cylinder',
       name: `${baseName}_BODY`,
-      center: scale(add(fullStart, fullEnd), 0.5),
-      direction: dir,
+      center: scale(add(pipeStart, pipeEnd), 0.5),
+      direction: normalize(pipeDelta),
       radius,
-      length: fullLength,
+      length: pipeLength,
       material
     });
   } else if (rawType === 'REDUCER') {
@@ -325,20 +332,30 @@ function createUxmlComponentNode(element, elementByNode) {
         });
       }
     }
-  } else if (isBendElement(element)) {
-    const bendPrimitives = bendSegmentPrimitives(element, elementByNode, radius);
-    if (bendPrimitives.length) {
-      primitives.push(...bendPrimitives);
+  } else if (rawType === 'ELBOW' || isBendElement(element)) {
+    const ep1 = Array.isArray(element.props?.ep1PointMm) ? element.props.ep1PointMm : fullStart;
+    const cp = Array.isArray(element.props?.cpPointMm) ? element.props.cpPointMm : null;
+    const ep2 = Array.isArray(element.props?.ep2PointMm) ? element.props.ep2PointMm : fullEnd;
+    const arcPrimitives = cp
+      ? buildCircularElbowArcCylinders(ep1, cp, ep2, radius, material, baseName)
+      : [];
+    if (arcPrimitives.length) {
+      primitives.push(...arcPrimitives);
     } else {
-      primitives.push({
-        kind: 'cylinder',
-        name: `${baseName}_BODY`,
-        center: scale(add(fullStart, fullEnd), 0.5),
-        direction: dir,
-        radius,
-        length: fullLength,
-        material
-      });
+      const bendPrimitives = bendSegmentPrimitives(element, elementByNode, radius);
+      if (bendPrimitives.length) {
+        primitives.push(...bendPrimitives);
+      } else {
+        primitives.push({
+          kind: 'cylinder',
+          name: `${baseName}_BODY`,
+          center: scale(add(fullStart, fullEnd), 0.5),
+          direction: dir,
+          radius,
+          length: fullLength,
+          material
+        });
+      }
     }
   } else {
     primitives.push({
@@ -359,6 +376,70 @@ function createUxmlComponentNode(element, elementByNode) {
     primitives,
     children: []
   };
+}
+
+function buildCircularElbowArcCylinders(ep1, cp, ep2, pipeRadius, material, baseName, segments = 12) {
+  const inVec = sub(cp, ep1);
+  const outVec = sub(ep2, cp);
+  const len1 = vecLength(inVec);
+  const len2 = vecLength(outVec);
+  if (len1 < 1e-3 || len2 < 1e-3) return [];
+
+  const d1 = normalize(inVec);
+  const d2 = normalize(outVec);
+  const dotVal = Math.max(-1, Math.min(1, d1[0] * d2[0] + d1[1] * d2[1] + d1[2] * d2[2]));
+  const theta = Math.acos(dotVal);
+  if (!(theta > 1e-4 && theta < Math.PI - 1e-3)) return [];
+
+  const tangent = Math.min(len1, len2);
+  const tanHalf = Math.tan(theta / 2);
+  if (!(tanHalf > 1e-6)) return [];
+  const arcRadius = tangent / tanHalf;
+
+  const perpRaw = sub(d2, scale(d1, dotVal));
+  if (vecLength(perpRaw) < 1e-6) return [];
+  const toCenter = normalize(perpRaw);
+  const arcCenter = add(ep1, scale(toCenter, arcRadius));
+  const v0 = sub(ep1, arcCenter);
+
+  const pts = [];
+  for (let i = 0; i <= segments; i += 1) {
+    const phi = (theta * i) / segments;
+    const p = add(
+      arcCenter,
+      add(scale(v0, Math.cos(phi)), scale(d1, arcRadius * Math.sin(phi)))
+    );
+    pts.push(p);
+  }
+
+  const deltaAngle = theta / segments;
+  const miterExtend = pipeRadius * Math.tan(deltaAngle / 2);
+  const primitives = [];
+
+  for (let i = 0; i < segments; i += 1) {
+    const pStart = pts[i];
+    const pEnd = pts[i + 1];
+    const chord = sub(pEnd, pStart);
+    const chordLen = vecLength(chord);
+    if (!(chordLen > 1e-6)) continue;
+    const chordDir = normalize(chord);
+    const extStart = i === 0 ? 0 : miterExtend;
+    const extEnd = i === segments - 1 ? 0 : miterExtend;
+    const segStart = sub(pStart, scale(chordDir, extStart));
+    const segEnd = add(pEnd, scale(chordDir, extEnd));
+    const segLen = chordLen + extStart + extEnd;
+    primitives.push({
+      kind: 'cylinder',
+      name: `${baseName}_ELBOW_SEG_${String(i + 1).padStart(2, '0')}`,
+      center: scale(add(segStart, segEnd), 0.5),
+      direction: chordDir,
+      radius: pipeRadius,
+      length: segLen,
+      material
+    });
+  }
+
+  return primitives;
 }
 
 function positiveOptional(value) {
@@ -808,8 +889,8 @@ function axisVector(axis) {
 }
 
 function componentMaterial(element) {
+  if (String(element.type || '').toUpperCase().includes('BEND') || String(element.rawType || '').toUpperCase() === 'ELBOW') return MATERIALS.bend;
   if (isRigidElement(element)) return MATERIALS.rigid;
-  if (element.type.includes('BEND')) return MATERIALS.bend;
   return MATERIALS.pipe;
 }
 
@@ -823,7 +904,9 @@ function supportMaterial(family) {
 }
 
 function isRigidElement(element) {
-  return element.rawType && element.rawType !== 'PIPE' && element.rawType !== 'BEND';
+  const rt = String(element.rawType || '').toUpperCase();
+  const tp = String(element.type || '').toUpperCase();
+  return Boolean(rt) && rt !== 'PIPE' && rt !== 'BEND' && rt !== 'ELBOW' && !tp.includes('BEND');
 }
 
 function resolvedValue(value) {
