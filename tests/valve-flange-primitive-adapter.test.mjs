@@ -8,7 +8,8 @@ import {
 } from '../src/valve-flange-primitive-adapter.js';
 
 const adapterSource = readFileSync(new URL('../src/valve-flange-primitive-adapter.js', import.meta.url), 'utf8');
-const exportModel = readFileSync(new URL('../src/export-model.js', import.meta.url), 'utf8');
+const exportModel = ['export-model', 'rvm-export-common', 'rvm-export-component-parts', 'rvm-export-components', 'rvm-export-uxml-fittings', 'rvm-export-annotations']
+  .map((name) => readFileSync(new URL(`../src/${name}.js`, import.meta.url), 'utf8')).join('\n');
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 const flangedValve = {
