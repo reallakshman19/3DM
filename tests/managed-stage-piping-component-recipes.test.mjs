@@ -87,10 +87,10 @@ assert.equal(reducerRecipe.primitives[0].offsetX, 10);
 assert.equal(reducerRecipe.primitives[0].offsetY, -5);
 
 const planned = contracts.flatMap((contract) => planManagedStagePrimitives(contract));
-assert.equal(planned.filter((primitive) => primitive.kind === 'cylinder').length, 53);
+assert.equal(planned.filter((primitive) => primitive.kind === 'cylinder').length, 60, '53 in fittings and pipes, and the 7 bends, which no single elbow fits');
 assert.equal(planned.filter((primitive) => primitive.kind === 'snout').length, 6);
 assert.equal(planned.filter((primitive) => primitive.kind === 'sphere').length, 6);
-assert.equal(planned.filter((primitive) => primitive.kind === 'elbow').length, 7);
+assert.equal(planned.filter((primitive) => primitive.kind === 'elbow').length, 0, 'the export finds the elbow at the corner; a bend alone stays a straight route');
 assert.equal(planned.filter((primitive) => primitive.recipeName === 'weldneck-flange-contiguous-2part').length, 12);
 assert.equal(planned.filter((primitive) => primitive.recipeName === 'flange-pair-contiguous-split').length, 4);
 assert.equal(planned.filter((primitive) => primitive.recipeName === 'flanged-ball-valve-contiguous-5part').length, 15);

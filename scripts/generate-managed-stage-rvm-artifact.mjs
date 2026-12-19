@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { bmCiiManagedStageRvmExpectations } from './managed-stage-bm-cii-rvm-expectations.mjs';
 
 const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const args = process.argv.slice(2);
@@ -75,9 +76,9 @@ console.log(`Strict audit gate: ${result.audit.managedStageStrictGate.ok ? 'PASS
 async function resolveSource(input, fixture, options = {}) {
   if (fixture === 'bm-cii') {
     const { createBmCiiManagedStageFixture } = await import('../tests/managed-stage-bm-cii-profile-fixture.mjs');
-    return { sourceText: JSON.stringify(createBmCiiManagedStageFixture()), baseName: options.baseNameOverride || 'BM_CII_INPUT_managed_stage', strictAuditExpectations: bmCiiExpectations() };
+    return { sourceText: JSON.stringify(createBmCiiManagedStageFixture()), baseName: options.baseNameOverride || 'BM_CII_INPUT_managed_stage', strictAuditExpectations: bmCiiManagedStageRvmExpectations() };
   }
-  return { sourceText: readFileSync(input, 'utf8'), baseName: options.baseNameOverride || basename(input).replace(/\.json$/i, '') || 'BM_CII_INPUT_managed_stage', strictAuditExpectations: options.expectBmCii ? bmCiiExpectations() : {} };
+  return { sourceText: readFileSync(input, 'utf8'), baseName: options.baseNameOverride || basename(input).replace(/\.json$/i, '') || 'BM_CII_INPUT_managed_stage', strictAuditExpectations: options.expectBmCii ? bmCiiManagedStageRvmExpectations() : {} };
 }
 
 function buildArtifactSummary(audit = {}) {
@@ -102,7 +103,7 @@ function buildArtifactSummary(audit = {}) {
     payloadIssues,
     visualWarnings: { warningOnly: true, warningCount: Number(visual.warningCount || 0), warningCodeHistogram: visual.warningCodeHistogram || {} },
     geometry: { primitiveCount: geometry.geometry?.primitiveCount || stitch.geometryPrimitiveCount || sourceSummary.geometry?.primitiveCount || 0, primitiveCodeHistogram: geometry.geometry?.primitiveCodeHistogram || sourceSummary.geometry?.primitiveCodeHistogram || {}, primitiveRoleTagCounts: geometry.geometry?.primitiveRoleTagCounts || sourceSummary.geometry?.primitiveRoleTagCounts || {}, code4Count: geometry.geometry?.code4Elbows?.count || sourceSummary.geometry?.code4Count || 0, code7Count: geometry.geometry?.code7Snouts?.count || sourceSummary.geometry?.code7Count || 0, code8Count: geometry.geometry?.code8Cylinders?.count || sourceSummary.geometry?.code8Count || 0, code9Count: geometry.geometry?.code9Spheres?.count || sourceSummary.geometry?.code9Count || 0 },
-    supportOverlay: { primitiveCount: geometry.supportOverlay?.primitiveCount || stitch.supportOverlayPrimitiveCount || sourceSummary.supportOverlay?.primitiveCount || 0, primitiveCodeHistogram: supportCodeHistogram, isolatedFromPipeFittingCodes: supportIsolated, nonCode8PrimitiveCount: geometry.supportOverlay?.nonCode8PrimitiveCount || sourceSummary.supportOverlay?.nonCode8PrimitiveCount || 0 },
+    supportOverlay: { primitiveCount: geometry.supportOverlay?.primitiveCount || stitch.supportOverlayPrimitiveCount || sourceSummary.supportOverlay?.primitiveCount || 0, primitiveCodeHistogram: supportCodeHistogram, isolatedFromPipeFittingCodes: supportIsolated, unexpectedPrimitiveCount: geometry.supportOverlay?.unexpectedPrimitiveCount || sourceSummary.supportOverlay?.unexpectedPrimitiveCount || 0 },
     gates: { topologyProof: audit.managedStageTopologyProofGate?.ok !== false, strictAudit: audit.managedStageStrictGate?.ok !== false, stitchManifest: audit.stitchManifestGate?.ok !== false },
     artifacts: { rvmBytes: audit.rvmBytes || sourceSummary.artifacts?.rvmBytes || 0, attBytes: audit.attBytes || sourceSummary.artifacts?.attBytes || 0, generationMode: audit.generationMode || sourceSummary.artifacts?.generationMode || '' }
   };
@@ -111,10 +112,6 @@ function buildArtifactSummary(audit = {}) {
 function assertArtifactAuditGates(audit) {
   if (audit.managedStageTopologyProofGate?.ok !== true) throw new Error('Managed-stage artifact topology proof gate failed');
   if (audit.managedStageStrictGate?.ok !== true) throw new Error('Managed-stage artifact strict audit gate failed');
-}
-
-function bmCiiExpectations() {
-  return { geometryComponents: 40, supportRecordsSkippedFromGeometry: 12, supportRecordsEmittedToRvm: 12, supportRvmPrimitiveCount: 42, topologyComponentCount: 52, topologyGeometryComponentCount: 40, topologySupportCount: 12, explicitBendRecordCount: 7, explicitBendDetailCount: 7, missingExplicitBendDetailCount: 0, synthetic1p5DTrimBlockedCount: 7, supportAssociationOnlyCount: 12, supportTopologyBlockedCount: 0, supportContinuityEdgeCount: 0, supportInlineFaceCount: 0, code1: 0, code4: 7, code7: 6, code8: 110, code9: 6, cntbCount: 56, primCount: 129, supportMaxGlyphExtentMm: 100, supportMaxClusterOffsetMm: 30, supportMaxPrimitiveSpanMm: 60, supportMaxBarRadiusMm: 3 };
 }
 
 function exportV2ManagedStageOptions() {

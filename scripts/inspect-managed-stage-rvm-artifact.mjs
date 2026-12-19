@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { bmCiiManagedStageRvmExpectations } from './managed-stage-bm-cii-rvm-expectations.mjs';
 
 const args = parseArgs(process.argv.slice(2));
 const dir = args.dir || 'artifacts/managed-stage-rvm';
@@ -19,7 +20,7 @@ const cntbRecords = scanCntbRecords(rvm);
 const primitives = scanRvmPrimitivePayloads(rvm);
 const chunkHierarchy = scanRvmChunkHierarchy(rvm, cntbRecords);
 const attHierarchy = parseAttHierarchy(att);
-const expectations = args['expect-bm-cii'] ? bmCiiExpectations() : {};
+const expectations = args['expect-bm-cii'] ? bmCiiManagedStageRvmExpectations() : {};
 const topologyGate = assertManagedStageTopologyProofGate(audit, expectations);
 const gate = assertManagedStageRvmAuditGate(audit, expectations);
 const primitiveHistogram = histogram(primitives.map((primitive) => primitive.code));
@@ -97,36 +98,6 @@ function parseArgs(values) {
     out[key] = raw;
   }
   return out;
-}
-function bmCiiExpectations() {
-  return {
-    geometryComponents: 40,
-    supportRecordsSkippedFromGeometry: 12,
-    supportRecordsEmittedToRvm: 12,
-    supportRvmPrimitiveCount: 42,
-    topologyComponentCount: 52,
-    topologyGeometryComponentCount: 40,
-    topologySupportCount: 12,
-    explicitBendRecordCount: 7,
-    explicitBendDetailCount: 7,
-    missingExplicitBendDetailCount: 0,
-    synthetic1p5DTrimBlockedCount: 7,
-    supportAssociationOnlyCount: 12,
-    supportTopologyBlockedCount: 0,
-    supportContinuityEdgeCount: 0,
-    supportInlineFaceCount: 0,
-    code1: 0,
-    code4: 7,
-    code7: 6,
-    code8: 110,
-    code9: 6,
-    cntbCount: 56,
-    primCount: 129,
-    supportMaxGlyphExtentMm: 100,
-    supportMaxClusterOffsetMm: 30,
-    supportMaxPrimitiveSpanMm: 60,
-    supportMaxBarRadiusMm: 3
-  };
 }
 function histogram(values) {
   return values.reduce((out, value) => {

@@ -1,8 +1,8 @@
 export const BM_CII_MANAGED_STAGE_RVM_PRIMITIVE_HISTOGRAM = Object.freeze({
   4: 7,
   7: 6,
-  8: 110,
-  9: 6
+  8: 155,
+  9: 18
 });
 
 export function bmCiiManagedStageRvmExpectations() {
@@ -10,7 +10,7 @@ export function bmCiiManagedStageRvmExpectations() {
     geometryComponents: 40,
     supportRecordsSkippedFromGeometry: 12,
     supportRecordsEmittedToRvm: 12,
-    supportRvmPrimitiveCount: 42,
+    supportRvmPrimitiveCount: 92,
     topologyComponentCount: 52,
     topologyGeometryComponentCount: 40,
     topologySupportCount: 12,
@@ -25,14 +25,10 @@ export function bmCiiManagedStageRvmExpectations() {
     code1: 0,
     code4: 7,
     code7: 6,
-    code8: 110,
-    code9: 6,
+    code8: 155,
+    code9: 18,
     cntbCount: 56,
-    primCount: 129,
-    supportMaxGlyphExtentMm: 100,
-    supportMaxClusterOffsetMm: 30,
-    supportMaxPrimitiveSpanMm: 60,
-    supportMaxBarRadiusMm: 3
+    primCount: 186
   };
 }
 

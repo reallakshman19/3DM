@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { bmCiiManagedStageRvmExpectations } from './managed-stage-bm-cii-rvm-expectations.mjs';
 
 const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const args = process.argv.slice(2);
@@ -14,7 +15,7 @@ if (!inputPath && fixture !== 'bm-cii') throw new Error('Usage: verify-managed-s
 const { convertManagedStageJsonToRvmAtt } = await import('../src/managed-stage-rvm-converter.js');
 const source = await resolveSource();
 const result = convertManagedStageJsonToRvmAtt(source.text, {
-  strictAuditExpectations: expectBmCii ? bmCiiExpectations() : {}
+  strictAuditExpectations: expectBmCii ? bmCiiManagedStageRvmExpectations() : {}
 });
 
 if (auditOut) writeFileSync(join(repoRoot, auditOut), `${JSON.stringify(result.audit, null, 2)}\n`);
@@ -56,35 +57,6 @@ async function resolveSource() {
     return { text: JSON.stringify(createBmCiiManagedStageFixture()), label: 'fixture:bm-cii' };
   }
   return { text: readFileSync(inputPath, 'utf8'), label: basename(inputPath) };
-}
-
-function bmCiiExpectations() {
-  return {
-    geometryComponents: 40,
-    supportRecordsSkippedFromGeometry: 12,
-    supportRecordsEmittedToRvm: 12,
-    supportRvmPrimitiveCount: 42,
-    topologyComponentCount: 52,
-    topologyGeometryComponentCount: 40,
-    topologySupportCount: 12,
-    explicitBendRecordCount: 7,
-    explicitBendDetailCount: 7,
-    missingExplicitBendDetailCount: 0,
-    synthetic1p5DTrimBlockedCount: 7,
-    supportAssociationOnlyCount: 12,
-    supportTopologyBlockedCount: 0,
-    supportContinuityEdgeCount: 0,
-    supportInlineFaceCount: 0,
-    code1: 0,
-    code4: 0,
-    code8: 157,
-    cntbCount: 56,
-    primCount: 157,
-    supportMaxGlyphExtentMm: 100,
-    supportMaxClusterOffsetMm: 30,
-    supportMaxPrimitiveSpanMm: 60,
-    supportMaxBarRadiusMm: 3
-  };
 }
 
 function valueAfterPrefix(prefix) {

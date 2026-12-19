@@ -74,11 +74,11 @@ const NON_BLOCKING_MANAGED_STAGE_AUDIT_PATTERNS = Object.freeze([
   '^expected PRIM count:'
 ]);
 
+// What the file holds. What is drawn from it varies with the notes and support edits, so it is not counted here.
 const BM_CII_STAGED_JSON_EXPECTATIONS = Object.freeze({
   geometryComponents: 40,
   supportRecordsSkippedFromGeometry: 12,
   supportRecordsEmittedToRvm: 12,
-  supportRvmPrimitiveCount: 34,
   topologyComponentCount: 52,
   topologyGeometryComponentCount: 40,
   topologySupportCount: 12,
@@ -90,14 +90,6 @@ const BM_CII_STAGED_JSON_EXPECTATIONS = Object.freeze({
   supportTopologyBlockedCount: 0,
   supportContinuityEdgeCount: 0,
   supportInlineFaceCount: 0,
-  primitiveCodeCounts: { 1: 0, 4: 0, 8: 149 },
-  code1: 0,
-  cntbCount: 56,
-  primCount: 149,
-  supportMaxGlyphExtentMm: 100,
-  supportMaxClusterOffsetMm: 30,
-  supportMaxPrimitiveSpanMm: 60,
-  supportMaxBarRadiusMm: 3,
   forbiddenPrimitiveCodesPresent: [],
   nonBlockingAuditIssuePatterns: NON_BLOCKING_MANAGED_STAGE_AUDIT_PATTERNS
 });

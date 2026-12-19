@@ -5,12 +5,13 @@ import { assertManagedStagePreviewCoordinatePreservation, createManagedStagePrev
 
 const sourceText = createBmCiiManagedStageSampleJson();
 const exportResult = convertManagedStageJsonToRvmAtt(sourceText, {
+  excludeBendsWhileProcessingInputXmlBasedJson: true, // bends drawn as code 8 segments
   strictAuditExpectations: {
     geometryComponents: 40,
     supportRecordsSkippedFromGeometry: 12,
-    primitiveCodeCounts: { 4: 0, 8: 91 },
-    cntbCount: 43,
-    primCount: 91,
+    primitiveCodeCounts: { 4: 0, 7: 6, 8: 188, 9: 18 },
+    cntbCount: 56,
+    primCount: 212,
     forbiddenPrimitiveCodesPresent: []
   }
 });
@@ -28,7 +29,7 @@ assert.equal(audit.supportPreviewOnlyCount, 12);
 assert.equal(audit.mutatedNonBendRowCount, 0);
 assert.equal(audit.maxUnexplainedNonBendDeltaMm, 0);
 assert.equal(audit.rvmExportPreviewSeparated, true);
-assert.equal(audit.rvmExportPrimitiveCount, 91);
+assert.equal(audit.rvmExportPrimitiveCount, 212);
 assert.ok(audit.branchCueCount >= 5);
 assert.equal(audit.orthogonalElbowCount, 7);
 assert.equal(audit.bendCueCount, audit.orthogonalElbowCount);
@@ -65,7 +66,7 @@ for (const row of supportRows) {
 }
 
 assert.equal(exportResult.audit.inputCounts.supportRecordsSkippedFromGeometry, 12);
-assert.equal(exportResult.audit.primitiveHistogram[8], 91);
+assert.equal(exportResult.audit.primitiveHistogram[8], 188);
 assert.equal(exportResult.audit.primitiveHistogram[4] || 0, 0);
 assert.equal(exportResult.audit.inputXmlBendExclusionAudit.sourceRouteBendCount, 7);
 assert.equal(exportResult.audit.inputXmlBendExclusionAudit.genericCode8BendPrimitiveCount, 7);

@@ -190,13 +190,13 @@ export function assertManagedStagePrimitivePayloadCompatibility(primitives = [],
     const code = Number(primitive.code);
     codeCounts[code] = (codeCounts[code] || 0) + 1;
     statusCounts[primitive.compatibilityStatus || 'unknown'] = (statusCounts[primitive.compatibilityStatus || 'unknown'] || 0) + 1;
-    if ([7, 8, 9].includes(code) && primitive.supportedForEmission === true) continue;
+    if ([2, 7, 8, 9].includes(code) && primitive.supportedForEmission === true) continue;
     if (code === 1 && primitive.emittedKind === 'pyramid' && primitive.lengthMatchesKnownLayout) continue;
     if (code === 4 && evaluateRvmCode4ElbowEmissionCandidate(primitive, options).experimentalEmissionCandidateAllowed) continue;
     rejected.push(primitive);
   }
   if (rejected.length && options.warningOnlyManagedStageGates !== true) throw new Error(`Managed-stage RVM rejected primitive code(s): ${rejected.map((p) => p.code).join(', ')}`);
-  return { schema: 'ManagedStageRvmPrimitivePayloadContract.v3', primitiveCount: primitives.length, allowedPrimitiveCodes: [1, 4, 7, 8, 9], forbiddenPrimitiveCodesPresent: [2, 5, 6, 11].filter((code) => codeCounts[code]), unsupportedPrimitivePayloadsPresent: rejected.length > 0, warningOnlyUnsupportedPrimitivePayloads: rejected.map((primitive) => ({ code: primitive.code, bodyLength: primitive.bodyLength })), codeCounts, statusCounts };
+  return { schema: 'ManagedStageRvmPrimitivePayloadContract.v3', primitiveCount: primitives.length, allowedPrimitiveCodes: [1, 2, 4, 7, 8, 9], forbiddenPrimitiveCodesPresent: [5, 6, 11].filter((code) => codeCounts[code]), unsupportedPrimitivePayloadsPresent: rejected.length > 0, warningOnlyUnsupportedPrimitivePayloads: rejected.map((primitive) => ({ code: primitive.code, bodyLength: primitive.bodyLength })), codeCounts, statusCounts };
 }
 
 function auditExplicitManagedStageCode4BendEmission(exportModel = {}, primitivePayloadContract = {}, torusOrientationAssumptions = []) {

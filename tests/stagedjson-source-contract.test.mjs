@@ -59,12 +59,12 @@ for (const row of bendRows) {
   assert.ok(row.bendAngleDeg > 0);
 }
 
-const rest = contract.supports.find((support) => support.nodeNumber === '10' && support.supportFamily === 'REST');
+const rest = contract.supports.find((support) => support.nodeNumber === '35' && support.supportFamily === 'REST');
 assert.ok(rest, 'REST support should be normalized into contract');
 assert.equal(rest.pipeRadiusMm, 57.15);
 assert.equal(rest.pipeOdMm, 114.3);
 assert.ok(rest.positionMm);
-assert.ok(rest.sourcePath.includes('SUPPORT INPUTXML-10-REST'));
+assert.ok(rest.sourcePath.includes('SUPPORT INPUTXML-35-REST'));
 assert.ok(rest.matchedPipeRef, 'REST support should retain the matched pipe/component reference path');
 assert.equal(rest.axisTransformApplied, false);
 
@@ -94,7 +94,7 @@ assert.ok(parsedViaMainRoute.restraints.some((record) => record.family === 'LINE
 for (const support of parsedViaMainRoute.supports) {
   assert.equal(support.sourceKind, 'stagedJson');
   assert.ok(typeof support.sourcePath === 'string');
-  assert.ok(['REST', 'GUIDE', 'LINESTOP', 'LIMIT', 'HOLDDOWN', 'ANCHOR', 'SPRING', 'UNKNOWN'].includes(support.supportFamily));
+  assert.ok(['REST', 'GUIDE', 'LINESTOP', 'LIMIT', 'HOLDDOWN', 'ANCHOR', 'SPRING', 'SPRING_CAN', 'UNKNOWN'].includes(support.supportFamily));
   assert.ok('axisRaw' in support);
   assert.ok('axisCanvas' in support);
   assert.ok('matchedIsonoteRecord' in support);

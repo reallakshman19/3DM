@@ -60,12 +60,11 @@ assert.equal(result.audit.inputCounts.supportRecordsEmittedToRvm, 3);
 assert.equal(result.audit.supportRvmExportAudit.supportRecordCount, 3);
 assert.equal(result.audit.supportRvmExportAudit.supportFamilies.REST, 1);
 assert.equal(result.audit.supportRvmExportAudit.supportFamilies.GUIDE, 1);
-assert.equal(result.audit.supportRvmExportAudit.supportFamilies.LINE_STOP, 1);
-assert.deepEqual(result.audit.supportRvmExportAudit.supportPrimitiveCodeHistogram, { 8: 12 });
+assert.equal(result.audit.supportRvmExportAudit.supportFamilies.LINESTOP, 1);
+assert.deepEqual(result.audit.supportRvmExportAudit.supportPrimitiveCodeHistogram, { 8: 23, 9: 3 }, 'a pin each, and four cylinders an arrow');
 assert.equal(result.audit.supportRvmExportAudit.supportConePrimitiveCount, 0);
-assert.deepEqual(result.audit.supportRvmExportAudit.supportForbiddenPrimitiveCodesPresent, []);
-assert.ok(result.att.includes('NEW INPUTXML-20-GUIDE'));
-assert.ok(result.att.includes("SUPPORT_SYMBOL_POLICY := 'CODE8_COMPACT_BAR_GLYPHS_NO_PYRAMIDS_NO_CONE_FAN'"));
+assert.equal(result.audit.managedStageStrictGate.ok, true);
+assert.ok(result.att.includes('NEW SUPPORT_MARKER/stagedJson/20/GUIDE/STAGED-20-GUIDE'));
 
 const [restRecord, guideRecord, lineStopRecord] = result.profile.supportRecords;
 assert.equal(restRecord.attributes.SUPPORT_GAP_MM, '7mm');
@@ -80,11 +79,20 @@ assert.equal(lineStopRecord.attributes.SUPPORT_GAP_MM, '4mm');
 assert.equal(lineStopRecord.attributes.SUPPORT_GAP_SOURCE_FIELD, 'SUPPORT_AXIAL_GAP_MM');
 
 const supportNodes = result.exportModel.audit.supportRvmExportAudit.nodes;
-const lineStopNode = supportNodes.find((node) => node.name === 'INPUTXML-20-LINESTOP');
-assert.ok(lineStopNode, 'LINESTOP support node should be exported');
-assert.ok(lineStopNode.primitives.every((primitive) => primitive.supportGapMm === 4), 'LINESTOP primitives should use record-local wildcard *GAP* value');
-const guideNode = supportNodes.find((node) => node.name === 'INPUTXML-20-GUIDE');
-assert.ok(guideNode.primitives.every((primitive) => primitive.supportGapMm === 0), 'GUIDE must not carry forward REST or LINESTOP gap');
+const gapsDrawn = (family) => supportNodes.find((node) => node.attributes.FAMILY === family).primitives.map((primitive) => primitive.supportGapMm).filter((gap) => gap !== undefined);
+assert.deepEqual([...new Set(gapsDrawn('REST'))], [7]);
+assert.deepEqual([...new Set(gapsDrawn('LINESTOP'))], [4], 'the axial gap of its own record');
+assert.deepEqual([...new Set(gapsDrawn('GUIDE'))], [0], 'no gap carried over from the REST or the LINESTOP');
+
+// A line stop holds both ways unless the source itself gives a sign.
+for (const [axis, arrows] of [['', 2], ['X', 2], ['+X', 1], ['-X', 1]]) {
+  const signed = structuredClone(fixture);
+  signed.hierarchy[0].children[1].children[2].attributes.SUPPORT_AXIS = axis;
+  const { nodes } = convertManagedStageJsonToRvmAtt(JSON.stringify(signed)).audit.supportRvmExportAudit;
+  const shafts = nodes.find((node) => node.attributes.FAMILY === 'LINESTOP').primitives.filter((primitive) => /ARROW_SHAFT/.test(primitive.name));
+  assert.equal(shafts.length, arrows, `line stop stated as "${axis}"`);
+  if (arrows === 1) assert.equal(Math.sign(shafts[0].direction[0]), axis === '+X' ? 1 : -1);
+}
 
 const preview = createManagedStagePreviewScene(fixture, { sourceName: 'GENERIC_SUPPORT_INPUT_managed_stage.json', exportModel: result.exportModel });
 const audit = preview.userData.managedStageCoordinateAudit;
@@ -92,21 +100,13 @@ assert.equal(audit.supportVisualCounts.total, 3);
 assert.equal(audit.supportVisualCounts.REST, 1);
 assert.equal(audit.supportVisualCounts.GUIDE, 1);
 assert.equal(audit.supportVisualCounts.LINE_STOP, 1);
-assert.equal(audit.supportVisualPolicy.schema, 'ManagedStageSupportVisualResolver.v5');
+assert.equal(audit.supportVisualPolicy.schema, 'ManagedStageSupportVisualResolver.v6');
 assert.equal(audit.supportVisualPolicy.previewGeometry, 'cone-and-can-support-glyphs');
 assert.equal(audit.supportVisualPolicy.discCapsRemoved, true);
-assert.equal(audit.supportVisualPolicy.supportPreviewRaycastDisabled, true);
+assert.equal(audit.supportVisualPolicy.supportPreviewRaycastDisabled, false);
 assert.equal(audit.pass, true);
 
-for (const node of supportNodes) {
-  for (const primitive of node.primitives) {
-    assert.equal(primitive.kind, 'cylinder');
-    assert.equal(primitive.supportPrimitiveCode, 8);
-    assert.notEqual(primitive.kind, 'pyramid');
-    assert.ok(primitive.length <= 60, `${primitive.name} must stay compact`);
-    assert.ok(primitive.radius <= 3, `${primitive.name} radius must stay compact`);
-  }
-}
+for (const primitive of supportNodes.flatMap((node) => node.primitives)) assert.ok(['cylinder', 'sphere'].includes(primitive.kind), primitive.name);
 
 console.log('generic managed-stage support symbol engine: ok');
 

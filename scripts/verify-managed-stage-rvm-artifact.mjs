@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { bmCiiManagedStageRvmExpectations } from './managed-stage-bm-cii-rvm-expectations.mjs';
 
 const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const args = process.argv.slice(2);
@@ -15,7 +16,7 @@ const { scanCntbRecords } = await import('../src/rvm-cntb-bounds-policy.js');
 const { parseAttHierarchy, scanRvmChunkHierarchy } = await import('../src/rvm-chunk-hierarchy-validator.js');
 const { scanRvmPrimitivePayloads } = await import('../src/rvm-primitive-payload-decoder.js');
 
-const result = verifyManagedStageRvmArtifact({ artifactDir, base, expectations: expectBmCii ? bmCiiExpectations() : {} });
+const result = verifyManagedStageRvmArtifact({ artifactDir, base, expectations: expectBmCii ? bmCiiManagedStageRvmExpectations() : {} });
 console.log(JSON.stringify(result, null, 2));
 
 export function verifyManagedStageRvmArtifact({ artifactDir, base, expectations = {} }) {
@@ -137,37 +138,6 @@ function histogram(values) {
 
 function requireEqual(actual, expected, label, issues) {
   if (actual !== expected) issues.push(`${label}: expected ${expected}, got ${actual}`);
-}
-
-function bmCiiExpectations() {
-  return {
-    geometryComponents: 40,
-    supportRecordsSkippedFromGeometry: 12,
-    supportRecordsEmittedToRvm: 12,
-    supportRvmPrimitiveCount: 42,
-    topologyComponentCount: 52,
-    topologyGeometryComponentCount: 40,
-    topologySupportCount: 12,
-    explicitBendRecordCount: 7,
-    explicitBendDetailCount: 7,
-    missingExplicitBendDetailCount: 0,
-    synthetic1p5DTrimBlockedCount: 7,
-    supportAssociationOnlyCount: 12,
-    supportTopologyBlockedCount: 0,
-    supportContinuityEdgeCount: 0,
-    supportInlineFaceCount: 0,
-    code1: 0,
-    code4: 7,
-    code7: 6,
-    code8: 110,
-    code9: 6,
-    cntbCount: 56,
-    primCount: 129,
-    supportMaxGlyphExtentMm: 100,
-    supportMaxClusterOffsetMm: 30,
-    supportMaxPrimitiveSpanMm: 60,
-    supportMaxBarRadiusMm: 3
-  };
 }
 
 function valueAfterPrefix(values, prefix) {

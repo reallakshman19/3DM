@@ -1,6 +1,7 @@
+/** What the source said and what was drawn from it, for the ATT file. Only what is known is written. */
 export function richComponentAttAttributes(contract = {}, primitives = [], componentClass = '') {
   const geometry = contract.richGeometryEvidence || {};
-  return {
+  return known({
     SOURCE_NAME: contract.sourceName || '',
     SOURCE_REF: contract.sourceElementId || contract.elementId || contract.name || '',
     NORMALIZED_DTXR: contract.dtxr || '',
@@ -20,15 +21,15 @@ export function richComponentAttAttributes(contract = {}, primitives = [], compo
     RICH_BEND_RADIUS_FIELD: geometry.bendRadiusField || '',
     RICH_BEND_ANGLE_FIELD: geometry.bendAngleField || '',
     RICH_BEND_ANGLE_DERIVED: geometry.bendAngleDerivedFromElementLength ? 'YES' : 'NO',
-    RICH_COMPONENT_EVIDENCE_JSON: stableJson(contract.richComponentEvidence || {}),
+    RICH_COMPONENT_EVIDENCE_JSON: evidenceJson(contract.richComponentEvidence),
     ...bendAttAttributes(contract),
     ...primitiveAttSummary(primitives)
-  };
+  });
 }
 
 export function richSupportAttAttributes(support = {}, markerId = '', userData = {}) {
   const position = pointArray(support.positionMm);
-  return {
+  return known({
     SUPPORT_ID: support.supportId || support.id || '',
     SUPPORT_NAME: support.supportName || support.name || markerId,
     SUPPORT_KIND_RAW: support.supportKindRaw || support.kindRaw || support.rawType || '',
@@ -52,16 +53,25 @@ export function richSupportAttAttributes(support = {}, markerId = '', userData =
     SUPPORT_WARNING_MESSAGE: userData.warningMessage || '',
     SUPPORT_SOURCE_PATH: userData.sourcePath || '',
     SUPPORT_SOURCE_TRACE_JSON: stableJson(supportTrace(support, userData))
-  };
+  });
+}
+
+function known(attributes) {
+  return Object.fromEntries(Object.entries(attributes).filter(([, value]) => value !== ''));
+}
+
+function evidenceJson(evidence = {}) {
+  const found = Object.fromEntries(Object.entries(evidence).filter(([, value]) => value !== '' && value != null));
+  return Object.keys(found).length ? stableJson(found) : '';
 }
 
 function bendAttAttributes(contract) {
+  if (contract.dtxr !== 'BEND') return {};
   const arc = contract.arc || {};
   return {
     BEND_RADIUS_MM: scalar(arc.bendRadiusMm),
     BEND_ANGLE_DEG: scalar(arc.bendAngleDeg),
     BEND_SWEEP_RAD: scalar(arc.sweepAngleRad),
-    BEND_CENTERLINE_KIND: contract.centerlineKind || '',
     BEND_CODE4_EXCLUDED: contract.excludeCode4Bend ? 'YES' : 'NO',
     BEND_DEGRADATION_REASON: contract.bendArcDegradationReason || ''
   };
