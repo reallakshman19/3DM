@@ -21,6 +21,7 @@ const MATERIAL_BY_RVM_ID = new Map([
   [6, PREVIEW_COLORS.rigid],
   [7, PREVIEW_COLORS.valve],
   [8, PREVIEW_COLORS.rigid],
+  [9, PREVIEW_COLORS.rest],
   [11, PREVIEW_COLORS.warning],
   [12, PREVIEW_COLORS.pipe],
   [17, PREVIEW_COLORS.guide],
@@ -57,26 +58,27 @@ export function createRvmPreviewScene(exportModel, options = {}) {
   const root = new THREE.Group();
   root.name = 'RVM_PREVIEW_ROOT';
   scene.add(root);
-  addNode(root, exportModel.root);
+  const materialMap = buildPreviewMaterialMap(exportModel);
+  addNode(root, exportModel.root, materialMap);
   if (recenter) frameScene(scene);
   return scene;
 }
 
-function addNode(parent, node) {
+function addNode(parent, node, materialMap) {
   const group = new THREE.Group();
   group.name = node.name;
   group.userData = normalizeUserData(node.attributes || {});
   parent.add(group);
 
   for (const primitive of node.primitives || []) {
-    group.add(createPrimitiveMesh(primitive, node.material));
+    group.add(createPrimitiveMesh(primitive, node.material, materialMap));
   }
 
   const annotation = createAnnotationOverlay(node);
   if (annotation) group.add(annotation);
 
   for (const child of node.children || []) {
-    addNode(group, child);
+    addNode(group, child, materialMap);
   }
 }
 
@@ -120,34 +122,34 @@ function createAnnotationOverlay(node) {
   return null;
 }
 
-function createPrimitiveMesh(primitive, fallbackMaterialId) {
+function createPrimitiveMesh(primitive, fallbackMaterialId, materialMap) {
   const kind = String(primitive.kind || '');
   const buildMesh = RVM_PREVIEW_PRIMITIVE_MESH_BUILDERS.get(kind);
   if (!buildMesh) {
     throw new Error(`Unsupported RVM preview primitive: ${primitive.kind}`);
   }
-  return buildMesh(primitive, fallbackMaterialId);
+  return buildMesh(primitive, fallbackMaterialId, materialMap);
 }
 
-function createCylinder(primitive, fallbackMaterialId) {
+function createCylinder(primitive, fallbackMaterialId, materialMap) {
   const center = v3(primitive.center);
   const dir = v3(primitive.direction).normalize();
   const half = Number(primitive.length) / 2;
   const start = center.clone().sub(dir.clone().multiplyScalar(half));
   const end = center.clone().add(dir.clone().multiplyScalar(half));
-  const mesh = cylinderBetween(start, end, Number(primitive.radius), materialFor(primitive, fallbackMaterialId), 20, primitive.name);
+  const mesh = cylinderBetween(start, end, Number(primitive.radius), materialFor(primitive, fallbackMaterialId, materialMap), 20, primitive.name);
   mesh.userData = { TYPE: 'RVM_PRIMITIVE', primitiveKind: primitive.kind, sourceName: primitive.name, primitiveCode: 8 };
   return mesh;
 }
 
-function createElbow(primitive, fallbackMaterialId) {
+function createElbow(primitive, fallbackMaterialId, materialMap) {
   const bendRadius = positiveNumber(primitive.bendRadius, 'bendRadius');
   const tubeRadius = positiveNumber(primitive.tubeRadius, 'tubeRadius');
   const sweep = positiveNumber(primitive.sweepAngleRad, 'sweepAngleRad');
   const geometry = new THREE.TorusGeometry(bendRadius, tubeRadius, 36, 12, sweep);
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
-  const mesh = new THREE.Mesh(geometry, materialFor(primitive, fallbackMaterialId));
+  const mesh = new THREE.Mesh(geometry, materialFor(primitive, fallbackMaterialId, materialMap));
   mesh.name = primitive.name;
   mesh.position.copy(v3(primitive.center));
   const basis = basisForPrimitive(primitive);
@@ -163,7 +165,7 @@ function createElbow(primitive, fallbackMaterialId) {
   return mesh;
 }
 
-function createSnout(primitive, fallbackMaterialId) {
+function createSnout(primitive, fallbackMaterialId, materialMap) {
   const radiusBottom = nonNegativeNumber(primitive.radiusBottom, 'radiusBottom');
   const radiusTop = nonNegativeNumber(primitive.radiusTop, 'radiusTop');
   if (radiusBottom <= 0 && radiusTop <= 0) {
@@ -178,7 +180,7 @@ function createSnout(primitive, fallbackMaterialId) {
   applySnoutTopOffset(geometry, height, offsetX, offsetY);
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
-  const mesh = new THREE.Mesh(geometry, materialFor(primitive, fallbackMaterialId));
+  const mesh = new THREE.Mesh(geometry, materialFor(primitive, fallbackMaterialId, materialMap));
   mesh.name = primitive.name;
   mesh.position.copy(v3(primitive.center));
   const basis = basisForPrimitive(primitive);
@@ -209,10 +211,10 @@ function applySnoutTopOffset(geometry, height, offsetX, offsetY) {
   geometry.computeVertexNormals();
 }
 
-function createSphere(primitive, fallbackMaterialId) {
+function createSphere(primitive, fallbackMaterialId, materialMap) {
   const mesh = new THREE.Mesh(
     new THREE.SphereGeometry(Number(primitive.diameter) / 2, 24, 16),
-    materialFor(primitive, fallbackMaterialId)
+    materialFor(primitive, fallbackMaterialId, materialMap)
   );
   mesh.name = primitive.name;
   mesh.position.copy(v3(primitive.center));
@@ -272,9 +274,40 @@ function basisForPrimitive(primitive) {
   return { x, y, z };
 }
 
-function materialFor(primitive, fallbackMaterialId) {
-  const color = MATERIAL_BY_RVM_ID.get(primitive.material || fallbackMaterialId) || PREVIEW_COLORS.default;
+function materialFor(primitive, fallbackMaterialId, materialMap = MATERIAL_BY_RVM_ID) {
+  const matId = Number(primitive.material || fallbackMaterialId);
+  const color = materialMap?.get(matId) ?? MATERIAL_BY_RVM_ID.get(matId) ?? PREVIEW_COLORS.default;
   return mat(color, { roughness: 0.66, metalness: 0.08 });
+}
+
+function buildPreviewMaterialMap(exportModel) {
+  const map = new Map(MATERIAL_BY_RVM_ID);
+  for (const source of [exportModel?.materialColors, exportModel?.rvmMaterialColors]) {
+    if (!source || typeof source !== 'object') continue;
+    for (const [k, rawColor] of Object.entries(source)) {
+      const id = Number(k);
+      const hex = parsePreviewColor24(rawColor);
+      if (Number.isInteger(id) && id > 0 && hex !== null) {
+        map.set(id, hex);
+      }
+    }
+  }
+  return map;
+}
+
+function parsePreviewColor24(value) {
+  if (typeof value === 'string') {
+    const t = value.trim();
+    if (/^#[0-9a-f]{6}$/i.test(t)) return Number.parseInt(t.slice(1), 16);
+    if (/^#[0-9a-f]{8}$/i.test(t)) return Number.parseInt(t.slice(1, 7), 16);
+    if (/^0x[0-9a-f]{8}$/i.test(t)) return Number.parseInt(t.slice(2, 8), 16);
+    if (/^0x[0-9a-f]{6}$/i.test(t)) return Number.parseInt(t.slice(2), 16);
+    return null;
+  }
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) return null;
+  // StagedJSON packs colors as 0xRRGGBB00 / 0xRRGGBBAA (> 0xffffff).
+  return n > 0xffffff ? ((n >>> 8) & 0xffffff) : (n & 0xffffff);
 }
 
 function firstPrimitiveCenter(node) {

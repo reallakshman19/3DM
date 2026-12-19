@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { detectSourceType, parseMarkupSource } from '../src/source-parser.js';
@@ -8,6 +9,23 @@ import { convertInputXmlToRvmAtt } from '../src/rvm-converter.js';
 import { createRvmPreviewScene } from '../src/rvm-preview.js';
 import { convertManagedStageJsonToRvmAtt } from '../src/managed-stage-rvm-converter.js';
 import { createBmCiiManagedStageSampleJson } from '../src/managed-stage-bm-cii-json-sample-data.js';
+
+function resolveRvmParserExecutable() {
+  const fromEnv = process.env.RVMPARSER_PATH;
+  if (fromEnv && fs.existsSync(fromEnv)) return fromEnv;
+  const whichCmd = process.platform === 'win32' ? 'where' : 'which';
+  const probe = spawnSync(whichCmd, ['rvmparser'], { encoding: 'utf8' });
+  if (probe.status === 0) {
+    const candidate = String(probe.stdout || '').split(/\r?\n/).map((s) => s.trim()).find(Boolean);
+    if (candidate && fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+const SCRATCH_READBACK_DIR = fs.mkdtempSync(path.join(os.tmpdir(), '3dm2-uxml-readback-'));
+process.on('exit', () => {
+  try { fs.rmSync(SCRATCH_READBACK_DIR, { recursive: true, force: true }); } catch { /* ignore */ }
+});
 
 function escapeXml(str) {
   return String(str)
@@ -256,9 +274,9 @@ console.log('2) Testing inch-unit normalization (100 in -> 2540 mm) & oblique no
   const oblRes = convertInputXmlToRvmAtt(obliqueXml, { filename: 'oblique_run.uxml', nodeLabels: false });
   assert.equal(oblRes.audit.componentCount, 1);
 
-  const rvmParserPath = 'C:/Users/reall/.gemini/antigravity/brain/ee86f186-3f35-4f38-8ec0-7c7dfc3fb7d9/scratch/tools/rvmparser.exe';
-  if (fs.existsSync(rvmParserPath)) {
-    const outDir = 'C:/Users/reall/.gemini/antigravity/brain/ee86f186-3f35-4f38-8ec0-7c7dfc3fb7d9/scratch/test-readback';
+  const rvmParserPath = resolveRvmParserExecutable();
+  if (rvmParserPath) {
+    const outDir = path.join(SCRATCH_READBACK_DIR, 'units');
     fs.mkdirSync(outDir, { recursive: true });
 
     // Check inch_run in rvmparser
@@ -312,6 +330,8 @@ console.log('2) Testing inch-unit normalization (100 in -> 2540 mm) & oblique no
     approxEqual(oblGlb.worldMin[2] * 1000, expectedMinZ, 1.5, 'Oblique worldMin Z');
     approxEqual(oblGlb.worldMax[2] * 1000, expectedMaxZ, 1.5, 'Oblique worldMax Z');
     console.log('   rvmparser v1.0.4 world-coordinate readback verified for inch + oblique runs!');
+  } else {
+    console.log('   SKIP: rvmparser executable not found (set RVMPARSER_PATH to enable independent binary readback).');
   }
 }
 
@@ -386,7 +406,8 @@ console.log('3) Testing repeated display node labels, branch topology, support r
 
 console.log('4) Testing negative & fail-closed guards (malformed XML, DTD/ENTITY, bad schema/units, missing anchor/OD/zero-length)...');
 {
-  assert.throws(() => parseMarkupSource('<UXML schemaVersion="uxml-topology-v1"><Components><broken/></Components>', { filename: 'm.uxml' }), /unsupported section|unclosed|unexpected/i);
+  assert.throws(() => parseMarkupSource('<UXML schemaVersion="uxml-topology-v1"><Components/></UXML>', { filename: 'missing_profile.uxml' }), /Missing required profile attribute/i);
+  assert.throws(() => parseMarkupSource('<UXML schemaVersion="uxml-topology-v1" profile="UXML-TOPOLOGY-FULL"><Components><broken/></Components>', { filename: 'm.uxml' }), /unsupported section|unclosed|unexpected/i);
   assert.throws(() => parseMarkupSource('<!DOCTYPE uxml SYSTEM "http://evil"><UXML schemaVersion="uxml-topology-v1" profile="UXML-TOPOLOGY-FULL"></UXML>', { filename: 'dtd.uxml' }), /DTD|DOCTYPE|forbidden/i);
   assert.throws(() => parseMarkupSource('<?xml version="1.0"?><!ENTITY xxe SYSTEM "file:///x"><UXML schemaVersion="uxml-topology-v1" profile="UXML-TOPOLOGY-FULL"></UXML>', { filename: 'ent.uxml' }), /ENTITY|forbidden/i);
   assert.throws(() => parseMarkupSource(buildNativeUxmlXml({ schemaVersion: 'uxml-v99' }), { filename: 'bad_schema.uxml' }), /Unsupported UXML schemaVersion/i);
@@ -464,9 +485,9 @@ console.log('5) Testing upgraded VALVE/REDUCER/FLANGE/TEE/OLET geometry, support
   assert.ok(oletNode && oletNode.primitives.some((p) => p.kind === 'snout' && p.name.includes('_OLET_SADDLE')));
 
   // Verify rvmparser parses the multi-snout WT01_C2 RVM cleanly
-  const rvmParserPath = 'C:/Users/reall/.gemini/antigravity/brain/ee86f186-3f35-4f38-8ec0-7c7dfc3fb7d9/scratch/tools/rvmparser.exe';
-  if (fs.existsSync(rvmParserPath)) {
-    const wtReadbackDir = 'C:/Users/reall/.gemini/antigravity/brain/ee86f186-3f35-4f38-8ec0-7c7dfc3fb7d9/scratch/test-readback/wt01_c2';
+  const rvmParserPath = resolveRvmParserExecutable();
+  if (rvmParserPath) {
+    const wtReadbackDir = path.join(SCRATCH_READBACK_DIR, 'wt01_c2');
     fs.mkdirSync(wtReadbackDir, { recursive: true });
     fs.writeFileSync(path.join(wtReadbackDir, 'wt.rvm'), Buffer.from(scaledIsonoteRes.rvm));
     fs.writeFileSync(path.join(wtReadbackDir, 'wt.att'), scaledIsonoteRes.att, 'utf8');
@@ -480,8 +501,23 @@ console.log('5) Testing upgraded VALVE/REDUCER/FLANGE/TEE/OLET geometry, support
     assert.equal(resParser.status, 0, `rvmparser exited with ${resParser.status}: ${resParser.stderr}`);
     const combinedOut = `${resParser.stdout || ''}\n${resParser.stderr || ''}`;
     const snoutMatch = combinedOut.match(/Snouts\s+(\d+)/);
-    assert.ok(snoutMatch && Number(snoutMatch[1]) >= 8, `Expected >=8 Snouts in rvmparser output, got: ${snoutMatch?.[0]}`);
+    const pyrMatch = combinedOut.match(/Pyramids\s+(\d+)/);
+    assert.ok(snoutMatch && Number(snoutMatch[1]) >= 36, `Expected >=36 Snouts (fittings + support arrow heads) in rvmparser output, got: ${snoutMatch?.[0]}`);
+    assert.equal(Number(pyrMatch?.[1] || 0), 0, 'UXML RVM uses conical code-7 snout arrowheads (0 code-1 pyramids)');
   }
+
+  // Verify UXML support symbols use conical snout heads (not code-1 pyramids),
+  // vertical spring 580 clears pipe OD laterally, and anchor 550 has 3-axis arrows
+  const supNodes = baseRes.exportModel.root.children.find((c) => c.attributes?.ROLE === 'SUPPORTS_RESTRAINTS')?.children || [];
+  const allSupPrims = supNodes.flatMap((n) => n.primitives || []);
+  assert.equal(allSupPrims.filter((p) => p.kind === 'pyramid').length, 0, 'UXML support arrows must not emit code-1 pyramids');
+  assert.ok(allSupPrims.filter((p) => p.kind === 'snout' && p.name.includes('_HEAD')).length >= 28, 'UXML support arrows emit conical code-7 snout heads');
+  const springNode = supNodes.find((n) => n.attributes?.NODE === '580' && n.attributes?.FAMILY === 'SPRING');
+  assert.ok(springNode && springNode.primitives.some((p) => p.name.includes('_SPRING_BRACKET')), 'Vertical SPRING 580 offsets outside pipe with bracket');
+  const maxSpringOffset = Math.max(...springNode.primitives.map((p) => Math.hypot((p.center[0] - 7000), (p.center[1] - 3000))));
+  assert.ok(maxSpringOffset > 84.15, `Vertical SPRING 580 coils sit outside 168.3mm OD pipe (radial offset ${maxSpringOffset}mm > 84.15mm)`);
+  const anchor550 = supNodes.find((n) => n.attributes?.NODE === '550' && n.attributes?.FAMILY === 'ANCHOR');
+  assert.equal(anchor550?.primitives?.filter((p) => p.kind === 'snout').length, 6, 'ANCHOR 550 has 6 cone arrowheads across X, Y, and Z');
 
   // Verify supportScale doubles support extents in both exportModel and canvas preview
   const supportLenAvg = (exportModel) => {
@@ -510,7 +546,7 @@ console.log('5) Testing upgraded VALVE/REDUCER/FLANGE/TEE/OLET geometry, support
   assert.equal(textBoards.length, 11, 'Canvas scene renders all 11 ISONOTE text boards');
   assert.ok(textBoards.every((b) => b.userData?.preserveRvmCalloutLayout === true), 'ISONOTE boards opt out of tiny clamping');
 
-  // Verify StagedJSON BM_CII supports scaling + ISONOTE overlay as well
+  // Verify StagedJSON BM_CII supports scaling + ISONOTE overlay & color parity
   const bmSource = createBmCiiManagedStageSampleJson();
   const bmBase = convertManagedStageJsonToRvmAtt(bmSource, { filename: 'BM_CII_INPUT_managed_stage.json' });
   const bmScaled = convertManagedStageJsonToRvmAtt(bmSource, { filename: 'BM_CII_INPUT_managed_stage.json', supportScale: 2, overlayIsonote: true });
@@ -518,6 +554,77 @@ console.log('5) Testing upgraded VALVE/REDUCER/FLANGE/TEE/OLET geometry, support
   assert.ok(bmScaled.audit.isonoteBoardCount > 0, 'StagedJSON overlayIsonote emits ISONOTE boards');
   assert.equal(bmScaled.audit.supportScale, 2);
   assert.ok(bmScaled.att.includes("TYPE := 'ISONOTE_NAME_PLATE'"));
+
+  const bmScaledScene = createRvmPreviewScene(bmScaled.exportModel, { recenter: false, showIsonoteBoards: true });
+  const bmBox = [];
+  bmScaledScene.traverse((obj) => {
+    if (obj.isMesh && obj.name?.startsWith('ISONOTE_BOARD_BOX_')) bmBox.push(obj.material?.color?.getHexString?.());
+  });
+  assert.ok(bmBox.length > 0 && bmBox.every((hex) => hex === 'f8c34a'), `StagedJSON material 9 renders yellow f8c34a in Canvas, got ${bmBox.join(',')}`);
+
+  // Regression 6a: PIPE with odMm: null and non-null bore: 200 fails closed (no nominal bore fallback)
+  assert.throws(() => convertInputXmlToRvmAtt(buildNativeUxmlXml({
+    components: [{ id: 'P_BORE_ONLY', type: 'PIPE', bore: 200, boreUnit: 'MM', derived: { engineeringGeometry: { odMm: null } }, segmentIds: ['S1'] }],
+    anchors: [{ id: 'A1', point: { x: 0, y: 0, z: 0 } }, { id: 'A2', point: { x: 1000, y: 0, z: 0 } }],
+    segments: [{ id: 'S1', componentId: 'P_BORE_ONLY', startAnchorId: 'A1', endAnchorId: 'A2', bore: 200 }]
+  }), { filename: 'pipe_bore_only.uxml' }), /Missing required physical outside diameter/i);
+
+  // Regression 6b: DN20 ('20' MM) -> 26.7mm vs NPS 20 ('20' IN) -> 508.0mm, plus mixed length: FT / bore: IN OD
+  const dnVsNpsModel = parseMarkupSource(buildNativeUxmlXml({
+    units: { coordinates: 'FT', bore: 'IN', length: 'FT', rotation: 'DEGREES' },
+    components: [
+      { id: 'P_DN20', type: 'PIPE', bore: 20, boreUnit: 'MM', rawAttributes: { SIZE: '20', SCHEDULE: '40' }, normalized: { dn: '20', schedule: '40' }, derived: { engineeringGeometry: {} }, segmentIds: ['S_DN20'] },
+      { id: 'P_NPS20', type: 'PIPE', bore: 20, boreUnit: 'IN', rawAttributes: { SIZE: '20', SCHEDULE: '40' }, normalized: { nps: '20', schedule: '40' }, derived: { engineeringGeometry: {} }, segmentIds: ['S_NPS20'] },
+      { id: 'P_MIXED', type: 'PIPE', bore: 8, boreUnit: 'IN', rawAttributes: { OUTSIDE_DIAMETER: 8.625 }, derived: { engineeringGeometry: {} }, segmentIds: ['S_MIXED'] }
+    ],
+    anchors: [
+      { id: 'A1', point: { x: 0, y: 0, z: 0 } }, { id: 'A2', point: { x: 1, y: 0, z: 0 } },
+      { id: 'B1', point: { x: 0, y: 1, z: 0 } }, { id: 'B2', point: { x: 1, y: 1, z: 0 } },
+      { id: 'C1', point: { x: 0, y: 2, z: 0 } }, { id: 'C2', point: { x: 1, y: 2, z: 0 } }
+    ],
+    segments: [
+      { id: 'S_DN20', componentId: 'P_DN20', startAnchorId: 'A1', endAnchorId: 'A2' },
+      { id: 'S_NPS20', componentId: 'P_NPS20', startAnchorId: 'B1', endAnchorId: 'B2' },
+      { id: 'S_MIXED', componentId: 'P_MIXED', startAnchorId: 'C1', endAnchorId: 'C2' }
+    ]
+  }), { filename: 'dn_vs_nps.uxml' });
+  assert.equal(dnVsNpsModel.elements.find((e) => e.id === 'P_DN20')?.props.odMm, 26.7, 'DN20 resolves to 26.7mm, not NPS20 508mm');
+  assert.equal(dnVsNpsModel.elements.find((e) => e.id === 'P_NPS20')?.props.odMm, 508.0, 'NPS20 IN resolves to 508.0mm');
+  assert.ok(Math.abs((dnVsNpsModel.elements.find((e) => e.id === 'P_MIXED')?.props.odMm || 0) - 219.075) < 0.01, 'Mixed FT length / IN bore raw OD scales by 25.4');
+
+  // Regression 6c: overlayIsonote: false stays disabled even with custom isonoteText, and rawPlateT >= fullLength skips hub snout
+  const disabledIsoRes = convertInputXmlToRvmAtt(buildNativeUxmlXml({
+    components: [{
+      id: 'BLIND_FL',
+      type: 'FLANGE',
+      bore: 200,
+      derived: { engineeringGeometry: { flangeOdMm: 345, flangeThicknessMm: 35 } },
+      anchorIds: ['F1', 'F2'],
+      segmentIds: ['SF1']
+    }],
+    anchors: [{ id: 'F1', point: { x: 0, y: 0, z: 0 } }, { id: 'F2', point: { x: 35, y: 0, z: 0 } }],
+    segments: [{ id: 'SF1', componentId: 'BLIND_FL', startAnchorId: 'F1', endAnchorId: 'F2' }],
+    supports: [{ id: 'SUP_X', supportAnchorId: 'F1', supportKind: 'REST', restraint: { kind: 'REST', frame: 'GLOBAL', direction: 'Z' } }]
+  }), { filename: 'blind_flange.uxml', overlayIsonote: false, isonoteText: 'F1: SHOULD STAY OFF' });
+  assert.equal(disabledIsoRes.audit.isonoteBoardCount, 0, 'Explicit overlayIsonote=false keeps boards disabled despite isonoteText');
+  const flNode = disabledIsoRes.exportModel.root.children.find((c) => c.attributes?.ROLE === 'PLANT_GEOMETRY')?.children?.[0];
+  assert.ok(!flNode.primitives.some((p) => p.kind === 'snout'), 'Plate flange rawPlateT >= fullLength does not invent weld-neck snout');
+
+  // Regression 6d: BEND material 6 renders #67d4ef in Canvas matching UXML_RVM_MATERIAL_COLORS[6]
+  const wtBaseScene = createRvmPreviewScene(baseRes.exportModel, { recenter: false });
+  const bendHexes = [];
+  wtBaseScene.traverse((obj) => {
+    if (obj.isMesh && obj.name?.includes('ELBOW_SEG_')) bendHexes.push(obj.material?.color?.getHexString?.());
+  });
+  assert.ok(bendHexes.length > 0 && bendHexes.every((hex) => hex === '67d4ef'), `UXML BEND renders #67d4ef matching COLR table, got ${bendHexes[0]}`);
+
+  // Regression 6e: unknown bore unit throws, while inch quote " parses as inches; uppercase <?XML fails
+  assert.throws(() => parseMarkupSource(buildNativeUxmlXml({
+    components: [{ id: 'P_BAD_BORE', type: 'PIPE', bore: '8 foo', boreUnit: 'MM', derived: { engineeringGeometry: { odMm: 219.1 } }, segmentIds: ['S1'] }],
+    anchors: [{ id: 'A1', point: { x: 0, y: 0, z: 0 } }, { id: 'A2', point: { x: 100, y: 0, z: 0 } }],
+    segments: [{ id: 'S1', componentId: 'P_BAD_BORE', startAnchorId: 'A1', endAnchorId: 'A2' }]
+  }), { filename: 'bad_bore_unit.uxml' }), /Unsupported unit/i);
+  assert.throws(() => parseMarkupSource('<?XML version="1.0"?><UXML schemaVersion="uxml-topology-v1" profile="UXML-TOPOLOGY-FULL"></UXML>', { filename: 'bad_decl.uxml' }), /XML declaration/i);
 }
 
 console.log('✅ All native UXML import, unit, topology, negative guard, fitting geometry, scaling, and RVM+ATT export tests passed.');

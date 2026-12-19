@@ -28,27 +28,49 @@ const LENGTH_UNIT_FACTORS = Object.freeze({
 
 const SUPPORTED_ROTATION_UNITS = new Set(['DEG', 'DEGREE', 'DEGREES', 'RAD', 'RADIAN', 'RADIANS']);
 
-// ASME B36.10 outside diameters (mm) keyed by NPS string for qualified catalogue lookups when OD is absent.
+// ASME B36.10 outside diameters (mm) keyed separately by imperial NPS and metric DN to avoid '20' (DN20 vs NPS 20) collisions.
 const ASME_NPS_OD_MM = Object.freeze({
-  '0.5': 21.3, '1/2': 21.3, '15': 21.3,
-  '0.75': 26.7, '3/4': 26.7, '20': 26.7,
-  '1': 33.4, '25': 33.4,
-  '1.25': 42.2, '1-1/4': 42.2, '32': 42.2,
-  '1.5': 48.3, '1-1/2': 48.3, '40': 48.3,
-  '2': 60.3, '50': 60.3,
-  '2.5': 73.0, '2-1/2': 73.0, '65': 73.0,
-  '3': 88.9, '80': 88.9,
-  '4': 114.3, '100': 114.3,
-  '5': 141.3, '125': 141.3,
-  '6': 168.3, '150': 168.3,
-  '8': 219.1, '200': 219.1,
-  '10': 273.1, '250': 273.1,
-  '12': 323.9, '300': 323.9,
-  '14': 355.6, '350': 355.6,
-  '16': 406.4, '400': 406.4,
-  '18': 457.2, '450': 457.2,
-  '20': 508.0, '500': 508.0,
-  '24': 609.6, '600': 609.6
+  '0.5': 21.3, '1/2': 21.3,
+  '0.75': 26.7, '3/4': 26.7,
+  '1': 33.4,
+  '1.25': 42.2, '1-1/4': 42.2,
+  '1.5': 48.3, '1-1/2': 48.3,
+  '2': 60.3,
+  '2.5': 73.0, '2-1/2': 73.0,
+  '3': 88.9,
+  '4': 114.3,
+  '5': 141.3,
+  '6': 168.3,
+  '8': 219.1,
+  '10': 273.1,
+  '12': 323.9,
+  '14': 355.6,
+  '16': 406.4,
+  '18': 457.2,
+  '20': 508.0,
+  '24': 609.6
+});
+
+const DN_OD_MM = Object.freeze({
+  '15': 21.3,
+  '20': 26.7,
+  '25': 33.4,
+  '32': 42.2,
+  '40': 48.3,
+  '50': 60.3,
+  '65': 73.0,
+  '80': 88.9,
+  '100': 114.3,
+  '125': 141.3,
+  '150': 168.3,
+  '200': 219.1,
+  '250': 273.1,
+  '300': 323.9,
+  '350': 355.6,
+  '400': 406.4,
+  '450': 457.2,
+  '500': 508.0,
+  '600': 609.6
 });
 
 const START_ROLE_PATTERNS = [
@@ -129,10 +151,17 @@ export function parseUxmlDocument(doc, options = {}) {
   const componentsById = indexUniqueById(doc.components || [], 'components', isNativeStrict);
   indexUniqueById(doc.supports || [], 'supports', isNativeStrict);
 
-  const components = [...componentsById.values()].sort(compareSourceOrder);
-  const pipelineByRef = new Map(
-    (doc.pipelines || []).map((p) => [String(p.id || p.pipelineRef || ''), p])
-  );
+  const rawComponents = [...componentsById.values()];
+  const sourceOrderIndex = new Map(rawComponents.map((c, idx) => [c, idx]));
+  const components = rawComponents.sort((a, b) => compareSourceOrder(a, b, sourceOrderIndex));
+  const pipelinesMap = indexUniqueById(doc.pipelines || [], 'pipelines', isNativeStrict, (p) => p?.id || p?.pipelineRef);
+  const pipelineByRef = new Map();
+  for (const [pid, p] of pipelinesMap.entries()) {
+    pipelineByRef.set(pid, p);
+    if (p?.pipelineRef && !pipelineByRef.has(String(p.pipelineRef))) {
+      pipelineByRef.set(String(p.pipelineRef), p);
+    }
+  }
 
   const nodes = new Map();
   const anchorNodeIds = new Map();
@@ -190,7 +219,7 @@ export function parseUxmlDocument(doc, options = {}) {
   };
 
   const connectionAudit = extractConnections(components, ports, doc.supports || [], anchors, segments, isNativeStrict);
-  const resolvedComponentOdMap = buildComponentOdMap(components, ports, segments, unitInfo);
+  const resolvedComponentOdMap = buildComponentOdMap(components);
 
   const elements = [];
   const omittedItems = [];
@@ -232,8 +261,8 @@ export function parseUxmlDocument(doc, options = {}) {
     }
   }
 
-  // Enrich multi-port components (e.g. REDUCER large end from connected pipe, VALVE OD from connected pipe)
-  propagateConnectedPhysicalOds(elements, components, ports, connectionAudit.declared, resolvedComponentOdMap);
+  // Enrich inline bore-matched components (e.g. VALVE / GASKET OD from connected pipe)
+  propagateConnectedPhysicalOds(elements, connectionAudit.declared);
 
   const elbowResult = reconstructCornerElbowsAndTrimPipes({
     cornerElbowCandidates,
@@ -362,14 +391,14 @@ function resolveUnitFactor(value, fieldLabel) {
   return { unit: raw, factor, error: null };
 }
 
-function indexUniqueById(items, label, isStrict) {
+function indexUniqueById(items, label, isStrict, idGetter = (item) => item?.id) {
   const map = new Map();
   for (const item of items) {
     if (!item || typeof item !== 'object') {
       if (isStrict) throw new Error(`Invalid entry in UXML ${label}: expected object.`);
       continue;
     }
-    const id = String(item.id || '').trim();
+    const id = String(idGetter(item) || '').trim();
     if (!id) {
       if (isStrict) throw new Error(`Missing required "id" in UXML ${label}.`);
       continue;
@@ -377,7 +406,7 @@ function indexUniqueById(items, label, isStrict) {
     if (map.has(id) && isStrict) {
       throw new Error(`Conflicting duplicate id "${id}" in UXML ${label}.`);
     }
-    map.set(id, item);
+    if (!map.has(id)) map.set(id, item);
   }
   return map;
 }
@@ -428,12 +457,12 @@ function elementFromSegment(component, segment, anchors, ports, ensureNode, pipe
 
   const from = ensureNode(startResolution.id, null, `${component.id} START`);
   const to = ensureNode(endResolution.id, null, `${component.id} END`);
-  return buildElement(component, segment, from, to, anchors, ports, pipelineByRef, unitInfo, odMap);
+  return buildElement(component, segment, from, to, anchors, ports, pipelineByRef, unitInfo, odMap, isNativeStrict);
 }
 
 function elementFromComponentAnchors(component, anchors, ports, ensureNode, pipelineByRef, unitInfo, odMap, isNativeStrict) {
-  const startAnchor = findRoleAnchor(component, 'START', anchors, ports);
-  const endAnchor = findRoleAnchor(component, 'END', anchors, ports);
+  const startAnchor = findRoleAnchor(component, 'START', anchors, ports, isNativeStrict);
+  const endAnchor = findRoleAnchor(component, 'END', anchors, ports, isNativeStrict);
   let fromAnchor = startAnchor;
   let toAnchor = endAnchor;
 
@@ -447,20 +476,25 @@ function elementFromComponentAnchors(component, anchors, ports, ensureNode, pipe
       ...(component.portIds || []).map((pid) => ports.get(String(pid))?.anchorId).filter(Boolean)
     ];
     const unique = [...new Set(fallbackIds.map(String))];
-    if (!unique.length) return null;
+    if (unique.length < 2) {
+      if (isNativeStrict && unique.length === 1) {
+        throw new Error(`Component "${component.id}" is missing two distinct endpoint anchors.`);
+      }
+      return null;
+    }
     fromAnchor = fromAnchor || anchors.get(unique[0]) || null;
-    toAnchor = toAnchor || (unique[1] ? anchors.get(unique[1]) : fromAnchor);
+    toAnchor = toAnchor || anchors.get(unique.find((id) => id !== fromAnchor?.id) || '') || null;
   }
-  if (!fromAnchor || !toAnchor) {
+  if (!fromAnchor || !toAnchor || fromAnchor.id === toAnchor.id) {
     if (isNativeStrict) {
-      throw new Error(`Component "${component.id}" is missing required endpoint anchor(s).`);
+      throw new Error(`Component "${component.id}" is missing two distinct required endpoint anchors.`);
     }
     return null;
   }
 
   const from = ensureNode(fromAnchor.id, null, `${component.id} EP1`);
   const to = ensureNode(toAnchor.id, null, `${component.id} EP2`);
-  return buildElement(component, null, from, to, anchors, ports, pipelineByRef, unitInfo, odMap);
+  return buildElement(component, null, from, to, anchors, ports, pipelineByRef, unitInfo, odMap, isNativeStrict);
 }
 
 function resolveEndpointAnchor(segmentAnchorId, component, side, anchors, ports, isNativeStrict, segId) {
@@ -468,9 +502,8 @@ function resolveEndpointAnchor(segmentAnchorId, component, side, anchors, ports,
   if (isNativeStrict && segmentAnchorId && !segAnchor) {
     throw new Error(`Segment "${segId}" on "${component.id}" references missing ${side} anchor "${segmentAnchorId}".`);
   }
-  const roleAnchor = findRoleAnchor(component, side, anchors, ports);
+  const roleAnchor = findRoleAnchor(component, side, anchors, ports, isNativeStrict);
   if (isNativeStrict && segAnchor && roleAnchor && segAnchor.id !== roleAnchor.id) {
-    // Only reject if component has a single segment matching this component (multi-segment pipe won't collide).
     if ((component.segmentIds || []).length <= 1) {
       throw new Error(`Conflicting ${side} anchor on "${component.id}": segment uses "${segAnchor.id}", role port/anchor uses "${roleAnchor.id}".`);
     }
@@ -478,29 +511,45 @@ function resolveEndpointAnchor(segmentAnchorId, component, side, anchors, ports,
   return segAnchor || roleAnchor || null;
 }
 
-function findRoleAnchor(component, side, anchors, ports) {
+function findRoleAnchor(component, side, anchors, ports, isStrict = false) {
   const patterns = side === 'START' ? START_ROLE_PATTERNS : side === 'END' ? END_ROLE_PATTERNS : side === 'CP' ? CP_ROLE_PATTERNS : BRANCH_ROLE_PATTERNS;
+  const portMatches = [];
   for (const pid of component.portIds || []) {
     const port = ports.get(String(pid));
     if (!port) continue;
     const role = upper(port.role);
     if (patterns.some((pat) => role === pat || role.endsWith(`_${pat}`))) {
       const anchor = anchors.get(String(port.anchorId || ''));
-      if (anchor) return anchor;
+      if (anchor) portMatches.push(anchor);
     }
   }
+  if (portMatches.length) {
+    const distinctIds = new Set(portMatches.map((a) => a.id));
+    if (isStrict && distinctIds.size > 1 && (side === 'START' || side === 'END')) {
+      throw new Error(`Conflicting duplicate ${side} port anchors on "${component.id}": ${[...distinctIds].join(', ')}`);
+    }
+    return portMatches[0];
+  }
+  const anchorMatches = [];
   for (const aid of component.anchorIds || []) {
     const anchor = anchors.get(String(aid));
     if (!anchor) continue;
     const role = upper(anchor.role);
     if (patterns.some((pat) => role === pat || role.endsWith(`_${pat}`))) {
-      return anchor;
+      anchorMatches.push(anchor);
     }
+  }
+  if (anchorMatches.length) {
+    const distinctIds = new Set(anchorMatches.map((a) => a.id));
+    if (isStrict && distinctIds.size > 1 && (side === 'START' || side === 'END')) {
+      throw new Error(`Conflicting duplicate ${side} anchors on "${component.id}": ${[...distinctIds].join(', ')}`);
+    }
+    return anchorMatches[0];
   }
   return null;
 }
 
-function buildElement(component, segment, from, to, anchors, ports, pipelineByRef, unitInfo, odMap) {
+function buildElement(component, segment, from, to, anchors, ports, pipelineByRef, unitInfo, odMap, isNativeStrict = false) {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const dz = to.z - from.z;
@@ -510,8 +559,8 @@ function buildElement(component, segment, from, to, anchors, ports, pipelineByRe
   const pipeline = pipelineByRef.get(String(component.pipelineRef || ''));
   const lineNo = component.lineKey || component.lineNo || pipeline?.lineNo || component.pipelineRef || 'UXML';
 
-  const boreInfo = chooseElementBore(component, segment, unitInfo);
-  const geomInfo = resolveComponentGeometry(component, segment, boreInfo, unitInfo, odMap.get(String(component.id || '')));
+  const boreInfo = chooseElementBore(component, segment, unitInfo, isNativeStrict);
+  const geomInfo = resolveComponentGeometry(component, segment, boreInfo, unitInfo, odMap.get(String(component.id || '')), isNativeStrict);
 
   const ep1Anchor = findRoleAnchor(component, 'START', anchors, ports);
   const ep2Anchor = findRoleAnchor(component, 'END', anchors, ports);
@@ -612,13 +661,15 @@ function buildElement(component, segment, from, to, anchors, ports, pipelineByRe
   };
 }
 
-function resolveComponentGeometry(component, segment, boreInfo, unitInfo, preResolvedOd = null) {
+function resolveComponentGeometry(component, segment, boreInfo, unitInfo, preResolvedOd = null, isStrict = false) {
   const eng = component.derived?.engineeringGeometry || {};
   const dims = component.derived?.dimensions || {};
   const raw = component.rawAttributes || {};
   const catIdentity = parseJsonSafe(raw['CATALOGUE-IDENTITY']);
   const cType = upper(rawComponentType(component));
   const lengthFactor = resolveUnitFactor(segment?.lengthUnit || '', 'segment.lengthUnit').factor ?? unitInfo.lengthFactor;
+  const boreFactor = resolveUnitFactor(component.boreUnit || '', 'component.boreUnit').factor ?? unitInfo.boreFactor;
+  const effectiveBoreUnit = component.boreUnit || unitInfo.sourceUnits.bore || unitInfo.sourceUnits.coordinates || 'MM';
 
   let odMm = null;
   let odSource = 'unresolved';
@@ -650,21 +701,21 @@ function resolveComponentGeometry(component, segment, boreInfo, unitInfo, preRes
           [raw.OD_MM, 1, 'rawAttributes.OD_MM'],
           [raw.outsideDiameterMm, 1, 'rawAttributes.outsideDiameterMm'],
           [raw.OUTSIDE_DIAMETER_MM, 1, 'rawAttributes.OUTSIDE_DIAMETER_MM'],
-          [raw.od, lengthFactor, 'rawAttributes.od'],
-          [raw.OUTSIDE_DIAMETER, lengthFactor, 'rawAttributes.OUTSIDE_DIAMETER'],
+          [raw.od, boreFactor, 'rawAttributes.od'],
+          [raw.OUTSIDE_DIAMETER, boreFactor, 'rawAttributes.OUTSIDE_DIAMETER'],
           [catIdentity?.odMm, 1, 'rawAttributes.CATALOGUE-IDENTITY.odMm'],
           [preResolvedOd, 1, 'derived.connectedOdMm']
-        ]
+        ],
+        isStrict
       );
       if (explicitRawOd) {
         odMm = explicitRawOd.valueMm;
         odSource = explicitRawOd.source;
       } else {
-        const npsKey = String(component.normalized?.nps || raw.NPS || raw.SIZE || component.sizeRaw || '').trim().replace(/^NPS\s*/i, '');
-        const hasQualifiedSpec = Boolean(npsKey && (component.normalized?.schedule || raw.SCHEDULE || raw.PIPING_CLASS || raw['PIPING-CLASS']));
-        if (hasQualifiedSpec && ASME_NPS_OD_MM[npsKey]) {
-          odMm = ASME_NPS_OD_MM[npsKey];
-          odSource = `catalogue.nps(${npsKey})`;
+        const catalogueMatch = lookupQualifiedCatalogueOd(component, raw, effectiveBoreUnit);
+        if (catalogueMatch) {
+          odMm = catalogueMatch.odMm;
+          odSource = catalogueMatch.source;
         } else if (cType !== 'PIPE' && boreInfo.valueMm != null && !(Object.prototype.hasOwnProperty.call(eng, 'odMm') && eng.odMm == null)) {
           odMm = boreInfo.valueMm;
           odSource = 'nominalBoreMm';
@@ -677,8 +728,8 @@ function resolveComponentGeometry(component, segment, boreInfo, unitInfo, preRes
     eng.wallThicknessMm ?? eng.wallMm ?? dims.wallThicknessMm ?? dims.wallMm ?? raw.wallThicknessMm ?? catIdentity?.wallThicknessMm
   );
   const smallOdMm = positiveFinite(eng.reducerSmallOdMm ?? raw.reducerSmallOdMm);
-  const branchOdMm = positiveFinite(eng.branchOdMm) ?? positiveFinite(boreInfo.branchValueMm);
-  const faceToFaceMm = positiveFinite(eng.faceToFaceMm ?? raw.faceToFaceMm) ?? firstPositiveLength([[raw.LENGTH, lengthFactor, 'raw.LENGTH']])?.valueMm ?? null;
+  const branchOdMm = positiveFinite(eng.branchOdMm ?? dims.branchOdMm ?? raw.branchOdMm) ?? null;
+  const faceToFaceMm = positiveFinite(eng.faceToFaceMm ?? raw.faceToFaceMm) ?? firstPositiveLength([[raw.LENGTH, lengthFactor, 'raw.LENGTH']], isStrict)?.valueMm ?? null;
   const valveOverallHeightMm = positiveFinite(eng.valveOverallHeightMm ?? raw.valveOverallHeightMm);
   const valveHandwheelDiaMm = positiveFinite(eng.valveHandwheelDiaMm ?? raw.valveHandwheelDiaMm);
   const valveSubtype = upper(component.normalized?.subtype || raw.SUBTYPE || raw.subtype || '');
@@ -690,7 +741,7 @@ function resolveComponentGeometry(component, segment, boreInfo, unitInfo, preRes
   const flangeBoltCircleMm = positiveFinite(eng.flangeBoltCircleMm);
   const flangeBoltHoleMm = positiveFinite(eng.flangeBoltHoleMm);
   const flangeBoltCount = positiveFinite(eng.flangeBoltCount);
-  const bendRadiusMm = positiveFinite(eng.bendRadiusMm ?? raw['BEND-RADIUS-MM'] ?? raw.bendRadiusMm) ?? firstPositiveLength([[raw.RADI ?? raw.BEND_RADIUS, lengthFactor, 'raw.BEND_RADIUS']])?.valueMm ?? null;
+  const bendRadiusMm = positiveFinite(eng.bendRadiusMm ?? raw['BEND-RADIUS-MM'] ?? raw.bendRadiusMm) ?? firstPositiveLength([[raw.RADI ?? raw.BEND_RADIUS, lengthFactor, 'raw.BEND_RADIUS']], isStrict)?.valueMm ?? null;
   const bendAngleDeg = positiveFinite(eng.bendAngleDeg ?? raw.bendAngleDeg ?? raw.ANGLE ?? raw.ANGL ?? raw.BEND_ANGLE);
   const weightKg = positiveFinite(dims.weightKg ?? raw['DRY-MASS-KG'] ?? raw.dryMassKg);
 
@@ -718,6 +769,36 @@ function resolveComponentGeometry(component, segment, boreInfo, unitInfo, preRes
   };
 }
 
+function lookupQualifiedCatalogueOd(component, raw, boreUnit) {
+  const hasQualifiedSpec = Boolean(
+    component.normalized?.schedule || raw.SCHEDULE || raw.PIPING_CLASS || raw['PIPING-CLASS']
+  );
+  if (!hasQualifiedSpec) return null;
+
+  const dnRaw = String(component.normalized?.dn || '').trim().replace(/^DN\s*/i, '');
+  if (dnRaw && DN_OD_MM[dnRaw]) {
+    return { odMm: DN_OD_MM[dnRaw], source: `catalogue.dn(${dnRaw})` };
+  }
+
+  const npsExplicit = String(component.normalized?.nps || '').trim().replace(/^NPS\s*/i, '');
+  const sizeKey = npsExplicit || String(raw.NPS || raw.SIZE || component.sizeRaw || '').trim().replace(/^(?:NPS|DN)\s*/i, '');
+  if (!sizeKey) return null;
+
+  const isImperialBore = ['IN', 'INCH', 'INCHES'].includes(upper(boreUnit));
+  if (isImperialBore) {
+    if (ASME_NPS_OD_MM[sizeKey]) return { odMm: ASME_NPS_OD_MM[sizeKey], source: `catalogue.nps(${sizeKey})` };
+    return null;
+  }
+
+  if (DN_OD_MM[sizeKey]) {
+    return { odMm: DN_OD_MM[sizeKey], source: `catalogue.dn(${sizeKey})` };
+  }
+  if (npsExplicit && ASME_NPS_OD_MM[npsExplicit]) {
+    return { odMm: ASME_NPS_OD_MM[npsExplicit], source: `catalogue.nps(${npsExplicit})` };
+  }
+  return null;
+}
+
 function buildComponentOdMap(components) {
   const map = new Map();
   for (const c of components) {
@@ -729,19 +810,29 @@ function buildComponentOdMap(components) {
   return map;
 }
 
-function propagateConnectedPhysicalOds(elements, components, ports, declaredConnections) {
+function propagateConnectedPhysicalOds(elements, declaredConnections) {
+  const INLINE_OD_SHARING_TYPES = new Set(['VALVE', 'GASKET', 'BEND', 'ELBOW']);
   const byCompId = new Map(elements.map((el) => [String(el.sourceComponent?.id || el.id), el]));
-  for (const link of declaredConnections) {
-    const elA = byCompId.get(String(link.fromComponentId || ''));
-    const elB = byCompId.get(String(link.toComponentId || ''));
-    if (!elA || !elB) continue;
-    if (elA.props.odMm == null && elB.props.odMm != null && elA.rawType !== 'PIPE') {
-      elA.props.odMm = elB.props.odMm;
-      elA.props.odSource = `connected:${elB.id}`;
-    } else if (elB.props.odMm == null && elA.props.odMm != null && elB.rawType !== 'PIPE') {
-      elB.props.odMm = elA.props.odMm;
-      elB.props.odSource = `connected:${elA.id}`;
+  const canInherit = (el) => INLINE_OD_SHARING_TYPES.has(String(el.rawType || el.type).toUpperCase());
+  const maxPasses = Math.min(elements.length + 1, 16);
+
+  for (let pass = 0; pass < maxPasses; pass += 1) {
+    let changed = false;
+    for (const link of declaredConnections) {
+      const elA = byCompId.get(String(link.fromComponentId || ''));
+      const elB = byCompId.get(String(link.toComponentId || ''));
+      if (!elA || !elB) continue;
+      if (elA.props.odMm == null && elB.props.odMm != null && canInherit(elA)) {
+        elA.props.odMm = elB.props.odMm;
+        elA.props.odSource = `connected:${elB.id}`;
+        changed = true;
+      } else if (elB.props.odMm == null && elA.props.odMm != null && canInherit(elB)) {
+        elB.props.odMm = elA.props.odMm;
+        elB.props.odSource = `connected:${elA.id}`;
+        changed = true;
+      }
     }
+    if (!changed) break;
   }
 }
 
@@ -760,8 +851,13 @@ function reconstructCornerElbowsAndTrimPipes({
   if (!cornerElbowCandidates.length) return { renderedCount: 0, trimmedPipeCount: 0 };
 
   const pipes = elements.filter((el) => String(el.rawType || el.type).toUpperCase() === 'PIPE');
+  for (const p of pipes) {
+    p.props.rawFromPointMm = p.props.rawFromPointMm || [p.from.x, p.from.y, p.from.z];
+    p.props.rawToPointMm = p.props.rawToPointMm || [p.to.x, p.to.y, p.to.z];
+  }
   const pipeBySegRef = new Map();
   for (const p of pipes) {
+    if (p.sourceSegment?.id) pipeBySegRef.set(String(p.sourceSegment.id), p);
     const segRef = p.sourceComponent?.rawAttributes?.SEGMENT_ID || p.sourceComponent?.rawAttributes?.segmentId;
     if (segRef) pipeBySegRef.set(String(segRef), p);
     if (p.sourceComponent?.id) pipeBySegRef.set(String(p.sourceComponent.id), p);
@@ -857,8 +953,8 @@ function reconstructCornerElbowsAndTrimPipes({
     elbowEl.props.ep2PointMm = ep2Mm;
     if (!elbowEl.props.bendRadius) elbowEl.props.bendRadius = Math.min(len1, len2);
 
-    if (trimPipeEndpointAtCorner(prevPipe, cpMm, ep1Mm)) trimmedPipes.add(prevPipe);
-    if (trimPipeEndpointAtCorner(nextPipe, cpMm, ep2Mm)) trimmedPipes.add(nextPipe);
+    if (trimPipeEndpointAtCorner(prevPipe, cpMm, ep1Mm, fromNode)) trimmedPipes.add(prevPipe);
+    if (trimPipeEndpointAtCorner(nextPipe, cpMm, ep2Mm, toNode)) trimmedPipes.add(nextPipe);
 
     elements.push(elbowEl);
     renderedCount += 1;
@@ -875,14 +971,17 @@ function findPipeTouchingCorner(pipes, cpMm, dirUnit, pipelineRef) {
   let bestScore = -1;
   for (const pipe of pipes) {
     if (pipelineRef && pipe.props?.pipelineRef && pipe.props.pipelineRef !== pipelineRef) continue;
-    const pStart = [pipe.from.x, pipe.from.y, pipe.from.z];
-    const pEnd = [pipe.to.x, pipe.to.y, pipe.to.z];
+    const pStart = pipe.props?.rawFromPointMm || [pipe.from.x, pipe.from.y, pipe.from.z];
+    const pEnd = pipe.props?.rawToPointMm || [pipe.to.x, pipe.to.y, pipe.to.z];
     const dStart = Math.hypot(pStart[0] - cpMm[0], pStart[1] - cpMm[1], pStart[2] - cpMm[2]);
     const dEnd = Math.hypot(pEnd[0] - cpMm[0], pEnd[1] - cpMm[1], pEnd[2] - cpMm[2]);
     if (dStart > 2 && dEnd > 2) continue;
-    const len = Math.hypot(pipe.dx, pipe.dy, pipe.dz);
+    const rdx = pEnd[0] - pStart[0];
+    const rdy = pEnd[1] - pStart[1];
+    const rdz = pEnd[2] - pStart[2];
+    const len = Math.hypot(rdx, rdy, rdz);
     if (len < 1e-3) continue;
-    const dot = Math.abs((pipe.dx * dirUnit[0] + pipe.dy * dirUnit[1] + pipe.dz * dirUnit[2]) / len);
+    const dot = Math.abs((rdx * dirUnit[0] + rdy * dirUnit[1] + rdz * dirUnit[2]) / len);
     if (dot > 0.99 && dot > bestScore) {
       best = pipe;
       bestScore = dot;
@@ -891,23 +990,41 @@ function findPipeTouchingCorner(pipes, cpMm, dirUnit, pipelineRef) {
   return best;
 }
 
-function trimPipeEndpointAtCorner(pipe, cpMm, tangentPtMm) {
+function trimPipeEndpointAtCorner(pipe, cpMm, tangentPtMm, tangentNode = null) {
   if (!pipe) return false;
-  const startPt = pipe.props.trimmedStartMm || [pipe.from.x, pipe.from.y, pipe.from.z];
-  const endPt = pipe.props.trimmedEndMm || [pipe.to.x, pipe.to.y, pipe.to.z];
-  const dFrom = Math.hypot(pipe.from.x - cpMm[0], pipe.from.y - cpMm[1], pipe.from.z - cpMm[2]);
-  const dTo = Math.hypot(pipe.to.x - cpMm[0], pipe.to.y - cpMm[1], pipe.to.z - cpMm[2]);
+  const origFrom = pipe.props.rawFromPointMm || [pipe.from.x, pipe.from.y, pipe.from.z];
+  const origTo = pipe.props.rawToPointMm || [pipe.to.x, pipe.to.y, pipe.to.z];
+  const startPt = pipe.props.trimmedStartMm || origFrom;
+  const endPt = pipe.props.trimmedEndMm || origTo;
+  const dFrom = Math.hypot(origFrom[0] - cpMm[0], origFrom[1] - cpMm[1], origFrom[2] - cpMm[2]);
+  const dTo = Math.hypot(origTo[0] - cpMm[0], origTo[1] - cpMm[1], origTo[2] - cpMm[2]);
 
   if (dTo <= dFrom && dTo <= 2) {
     const newLen = Math.hypot(tangentPtMm[0] - startPt[0], tangentPtMm[1] - startPt[1], tangentPtMm[2] - startPt[2]);
     if (newLen > 1e-2) {
       pipe.props.trimmedEndMm = tangentPtMm;
+      if (tangentNode) {
+        pipe.to = tangentNode;
+        pipe.toNode = tangentNode.id;
+        pipe.props.toNode = tangentNode.id;
+      }
+      pipe.dx = (pipe.props.trimmedEndMm[0]) - startPt[0];
+      pipe.dy = (pipe.props.trimmedEndMm[1]) - startPt[1];
+      pipe.dz = (pipe.props.trimmedEndMm[2]) - startPt[2];
       return true;
     }
   } else if (dFrom < dTo && dFrom <= 2) {
     const newLen = Math.hypot(endPt[0] - tangentPtMm[0], endPt[1] - tangentPtMm[1], endPt[2] - tangentPtMm[2]);
     if (newLen > 1e-2) {
       pipe.props.trimmedStartMm = tangentPtMm;
+      if (tangentNode) {
+        pipe.from = tangentNode;
+        pipe.fromNode = tangentNode.id;
+        pipe.props.fromNode = tangentNode.id;
+      }
+      pipe.dx = endPt[0] - (pipe.props.trimmedStartMm[0]);
+      pipe.dy = endPt[1] - (pipe.props.trimmedStartMm[1]);
+      pipe.dz = endPt[2] - (pipe.props.trimmedStartMm[2]);
       return true;
     }
   }
@@ -1083,7 +1200,10 @@ function reconcileUxmlSupports({ doc, components, anchors, ports, segments, elem
   };
 
   for (const sup of doc.supports || []) {
-    const comp = components.find((c) => String(c.id || '') === String(sup.componentId || '')) || null;
+    const comp = components.find((c) => (
+      (sup.componentId && String(c.id || '') === String(sup.componentId))
+      || (sup.id && String(c.supportId || '') === String(sup.id))
+    )) || null;
     processPhysicalSupport(sup, comp);
   }
   for (const comp of components) {
@@ -1155,27 +1275,50 @@ function resolveRestraintAxisVector(family, restraint, hostInfo) {
 }
 
 function resolveGapMm(restraint, support, rawAttrs, lengthFactor) {
-  if (restraint?.gapMm != null) return numberOrNull(restraint.gapMm);
-  if (support?.gapMm != null) return numberOrNull(support.gapMm);
-  const rawGap = restraint?.gap ?? rawAttrs.CMPSUPGAP ?? rawAttrs.GAP_MM ?? rawAttrs.GAP;
-  if (rawGap == null || rawGap === '') return null;
-  const n = Number(rawGap);
-  if (!Number.isFinite(n)) return null;
-  return rawAttrs.GAP_MM != null ? n : n * lengthFactor;
+  const candidates = [
+    [restraint?.gapMm, 1],
+    [support?.gapMm, 1],
+    [rawAttrs.GAP_MM, 1],
+    [restraint?.gap, lengthFactor],
+    [support?.gap, lengthFactor],
+    [rawAttrs.CMPSUPGAP, lengthFactor],
+    [rawAttrs.GAP, lengthFactor]
+  ];
+  for (const [val, factor] of candidates) {
+    if (val == null || val === '') continue;
+    if (typeof val === 'number') {
+      if (Number.isFinite(val)) return val * factor;
+      continue;
+    }
+    const str = String(val).trim();
+    if (!str) continue;
+    const m = str.match(/^(-?\d+(?:\.\d+)?)\s*(?:"|([a-zA-Z]+))?$/);
+    if (m) {
+      const n = Number(m[1]);
+      if (!Number.isFinite(n)) continue;
+      if (str.endsWith('"')) return n * 25.4;
+      const unitFactor = m[2] ? LENGTH_UNIT_FACTORS[m[2].toUpperCase()] : null;
+      if (m[2] && unitFactor == null) continue;
+      return n * (unitFactor ?? factor);
+    }
+    const n = Number(str);
+    if (Number.isFinite(n)) return n * factor;
+  }
+  return null;
 }
 
-function chooseElementBore(component, segment, unitInfo) {
+function chooseElementBore(component, segment, unitInfo, isNativeStrict = false) {
   const compUnitParsed = resolveUnitFactor(component.boreUnit || '', `component "${component.id}".boreUnit`);
-  if (compUnitParsed.error && (unitInfo.sourceUnits.coordinates || component.boreUnit)) {
+  if (compUnitParsed.error && isNativeStrict) {
     throw new Error(compUnitParsed.error);
   }
   const compFactor = compUnitParsed.factor ?? unitInfo.boreFactor;
   const derived = component.derived?.endpointBores || {};
   const raw = component.rawAttributes || {};
-  const start = firstBore([segment?.startBore, segment?.bore, derived.ABORE, derived.HBOR, raw.ABORE, raw.HBOR, component.bore], compFactor);
-  const end = firstBore([segment?.endBore, segment?.bore, derived.LBORE, derived.TBOR, raw.LBORE, raw.TBOR, component.bore], compFactor);
-  const branch = firstBore([segment?.branchBore, component.branchBore, derived.BBORE, raw.BBORE, raw.BRBORE, raw.OUTLET_BORE], compFactor);
-  const primary = firstBore([start.raw ? start : null, end.raw ? end : null, branch.raw ? branch : null, component.bore, raw.BORE, raw.DIAMETER, raw.DBOR], compFactor);
+  const start = firstBore([segment?.startBore, segment?.bore, derived.ABORE, derived.HBOR, raw.ABORE, raw.HBOR, component.bore], compFactor, isNativeStrict);
+  const end = firstBore([segment?.endBore, segment?.bore, derived.LBORE, derived.TBOR, raw.LBORE, raw.TBOR, component.bore], compFactor, isNativeStrict);
+  const branch = firstBore([segment?.branchBore, component.branchBore, derived.BBORE, raw.BBORE, raw.BRBORE, raw.OUTLET_BORE], compFactor, isNativeStrict);
+  const primary = firstBore([start.raw ? start : null, end.raw ? end : null, branch.raw ? branch : null, component.bore, raw.BORE, raw.DIAMETER, raw.DBOR], compFactor, isNativeStrict);
   return {
     valueMm: primary.valueMm,
     raw: primary.raw,
@@ -1194,13 +1337,16 @@ function scaleSegmentLength(segment, unitInfo) {
   return raw * factor;
 }
 
-function firstBore(candidates, defaultFactor = 1) {
+function firstBore(candidates, defaultFactor = 1, isStrict = false) {
   for (const val of candidates) {
     if (val && typeof val === 'object' && 'valueMm' in val) {
       if (val.valueMm != null) return val;
       continue;
     }
     const parsed = parseBoreWithUnit(val, defaultFactor);
+    if (parsed.error && isStrict) {
+      throw new Error(parsed.error);
+    }
     if (parsed.valueMm != null) return parsed;
   }
   return { valueMm: null, raw: '' };
@@ -1213,22 +1359,33 @@ function parseBoreWithUnit(value, defaultFactor = 1) {
   }
   const raw = String(value ?? '').trim();
   if (!raw) return { valueMm: null, raw: '' };
+  const inchMatch = raw.match(/^(-?\d+(?:\.\d+)?)\s*"$/);
+  if (inchMatch) {
+    const n = Number(inchMatch[1]);
+    return Number.isFinite(n) && n > 0 ? { valueMm: n * 25.4, raw } : { valueMm: null, raw };
+  }
   const match = raw.match(/^(-?\d+(?:\.\d+)?)\s*([a-zA-Z]+)?$/);
   if (!match) {
-    const loose = raw.match(/-?\d+(?:\.\d+)?/);
-    if (!loose) return { valueMm: null, raw };
-    const n = Number(loose[0]);
-    return Number.isFinite(n) && n > 0 ? { valueMm: n * defaultFactor, raw } : { valueMm: null, raw };
+    return { valueMm: null, raw, error: /^[-+]?\d/.test(raw) ? `Unsupported unit or format in bore/dimension "${raw}".` : null };
   }
   const n = Number(match[1]);
   if (!Number.isFinite(n) || n <= 0) return { valueMm: null, raw };
-  const suffix = match[2] ? LENGTH_UNIT_FACTORS[match[2].toUpperCase()] : null;
-  return { valueMm: n * (suffix ?? defaultFactor), raw };
+  if (match[2]) {
+    const suffix = LENGTH_UNIT_FACTORS[match[2].toUpperCase()];
+    if (suffix == null) {
+      return { valueMm: null, raw, error: `Unsupported unit "${match[2]}" in "${raw}".` };
+    }
+    return { valueMm: n * suffix, raw };
+  }
+  return { valueMm: n * defaultFactor, raw };
 }
 
-function firstPositiveLength(entries) {
+function firstPositiveLength(entries, isStrict = false) {
   for (const [val, factor, source] of entries) {
     const parsed = parseBoreWithUnit(val, factor || 1);
+    if (parsed.error && isStrict) {
+      throw new Error(parsed.error);
+    }
     if (parsed.valueMm != null && parsed.valueMm > 0) {
       return { valueMm: parsed.valueMm, source };
     }
@@ -1254,18 +1411,18 @@ function segmentRefsForComponent(component, segments) {
   return [...segments.values()].filter((segment) => String(segment.componentId || '') === String(component.id || ''));
 }
 
-function compareSourceOrder(a, b) {
-  return sourceOrder(a) - sourceOrder(b);
+function compareSourceOrder(a, b, sourceOrderIndex = null) {
+  return sourceOrder(a, sourceOrderIndex) - sourceOrder(b, sourceOrderIndex);
 }
 
-function sourceOrder(component) {
+function sourceOrder(component, sourceOrderIndex = null) {
   for (const value of [component.seqNo, component.SEQ, component.sourceIndex, component.rawAttributes?.SOURCE_INDEX]) {
-    const n = Number(value);
-    if (Number.isFinite(n)) return n;
+    if (value !== '' && value !== null && value !== undefined) {
+      const n = Number(value);
+      if (Number.isFinite(n)) return n;
+    }
   }
-  const id = String(component.id || component.refNo || component.name || '');
-  const m = id.match(/[:/_-](\d{1,8})$/);
-  if (m) return Number(m[1]);
+  if (sourceOrderIndex?.has(component)) return sourceOrderIndex.get(component);
   return Number.MAX_SAFE_INTEGER;
 }
 
@@ -1396,21 +1553,26 @@ export function buildUxmlIsonoteMap(model, isonoteText = '') {
   if (!model || !(model.nodes instanceof Map)) return entries;
 
   const byDisplayLabel = new Map();
+  const addLookup = (map, key, nodeId) => {
+    if (!key) return;
+    if (!map.has(key)) map.set(key, []);
+    const list = map.get(key);
+    if (!list.includes(nodeId)) list.push(nodeId);
+  };
   for (const [nodeId, node] of model.nodes.entries()) {
-    const lbl = upper(node?.displayNodeLabel);
-    if (lbl && !byDisplayLabel.has(lbl)) byDisplayLabel.set(lbl, nodeId);
+    addLookup(byDisplayLabel, upper(node?.displayNodeLabel), nodeId);
   }
 
   const bySupportTag = new Map();
   const groupedRestraints = new Map();
   for (const r of model.restraints || []) {
-    const nid = numericNodeId(r?.node) || String(r?.node ?? '').trim();
+    const rawNode = String(r?.node ?? '').trim();
+    const nid = model.nodes.has(rawNode) ? rawNode : numericNodeId(rawNode);
     if (!nid || !model.nodes.has(nid)) continue;
     if (!groupedRestraints.has(nid)) groupedRestraints.set(nid, []);
     groupedRestraints.get(nid).push(r);
     for (const candidate of [r?.sourceNoteName, r?.physicalSupportId, r?.componentId]) {
-      const k = upper(candidate);
-      if (k && !bySupportTag.has(k)) bySupportTag.set(k, nid);
+      addLookup(bySupportTag, upper(candidate), nid);
     }
   }
 
@@ -1427,12 +1589,17 @@ export function buildUxmlIsonoteMap(model, isonoteText = '') {
       if (!noteValue) continue;
       const upperKey = upper(rawKey);
       if (upperKey === 'NODE' && /^(ISONOTE|NOTE|TEXT)$/i.test(noteValue)) continue;
-      const nKey = numericNodeId(rawKey);
-      const resolvedNodeId = (nKey && model.nodes.has(nKey) ? nKey : null)
-        || byDisplayLabel.get(upperKey)
-        || bySupportTag.get(upperKey)
-        || null;
-      if (resolvedNodeId) {
+      let targetNodeIds = [];
+      if (byDisplayLabel.has(upperKey)) {
+        targetNodeIds = byDisplayLabel.get(upperKey);
+      } else if (model.nodes.has(rawKey)) {
+        targetNodeIds = [rawKey];
+      } else {
+        const nKey = numericNodeId(rawKey);
+        if (nKey && model.nodes.has(nKey)) targetNodeIds = [nKey];
+        else if (bySupportTag.has(upperKey)) targetNodeIds = bySupportTag.get(upperKey);
+      }
+      for (const resolvedNodeId of targetNodeIds) {
         customByNode.set(resolvedNodeId, noteValue);
       }
     }

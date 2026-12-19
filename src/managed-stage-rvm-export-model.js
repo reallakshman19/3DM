@@ -396,15 +396,16 @@ function buildManagedStageIsonoteAnnotationNodes(sourceContract, customIsonoteTe
       pos[1] + Math.max(od * 1.25, 140) * boardReach,
       pos[2]
     ];
+    const safeKey = safeAnnotationName(nodeKey);
     const stemVec = [boardPos[0] - pos[0], boardPos[1] - pos[1], boardPos[2] - pos[2]];
     const stemLen = Math.hypot(stemVec[0], stemVec[1], stemVec[2]) || 1;
     out.push({
-      name: `ISONOTE_BOARD_NODE_${nodeKey}`,
-      reviewName: `ISONOTE_BOARD_NODE_${nodeKey}`,
+      name: `ISONOTE_BOARD_NODE_${safeKey}`,
+      reviewName: `ISONOTE_BOARD_NODE_${safeKey}`,
       material: 9,
       position: boardPos,
       attributes: {
-        NAME: `ISONOTE_BOARD_NODE_${nodeKey}`,
+        NAME: `ISONOTE_BOARD_NODE_${safeKey}`,
         TYPE: 'ISONOTE_NAME_PLATE',
         NODE: nodeKey,
         SOURCE: 'STAGED_JSON_ISONOTE_OVERLAY',
@@ -416,20 +417,20 @@ function buildManagedStageIsonoteAnnotationNodes(sourceContract, customIsonoteTe
       primitives: [
         {
           kind: 'box',
-          name: `ISONOTE_BOARD_BOX_${nodeKey}`,
+          name: `ISONOTE_BOARD_BOX_${safeKey}`,
           center: boardPos,
           direction: [0, 0, 1],
           lengths: [
             Math.max(od * 2.4, 240) * boardSizeScale,
-            Math.max(od * 0.08, 8) * boardSizeScale,
-            Math.max(od * 0.85, 88) * boardSizeScale
+            Math.max(od * 0.85, 88) * boardSizeScale,
+            Math.max(od * 0.08, 8) * boardSizeScale
           ],
           material: 9,
           exportedRvmGeometry: true
         },
         {
           kind: 'cylinder',
-          name: `ISONOTE_CALLOUT_STEM_${nodeKey}`,
+          name: `ISONOTE_CALLOUT_STEM_${safeKey}`,
           center: midpoint(pos, boardPos),
           direction: [stemVec[0] / stemLen, stemVec[1] / stemLen, stemVec[2] / stemLen],
           radius: Math.max(od * 0.032, 4.5),
@@ -442,6 +443,10 @@ function buildManagedStageIsonoteAnnotationNodes(sourceContract, customIsonoteTe
     });
   }
   return out;
+}
+
+function safeAnnotationName(value) {
+  return String(value || 'NODE').replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '') || 'NODE';
 }
 
 function primitiveRecipeSummary(primitives) {

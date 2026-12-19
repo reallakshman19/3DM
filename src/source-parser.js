@@ -24,9 +24,6 @@ export function detectSourceType(text, filename = '') {
       if (looksLikeStagedJsonSource(json)) {
         return { kind: 'stagedjson', label: 'stagedJson', transport: 'json' };
       }
-      if (name.endsWith('.uxml') || name.endsWith('.uxml.json')) {
-        return { kind: 'uxml', label: 'UXML', transport: 'json' };
-      }
       return { kind: 'json', label: 'JSON', transport: 'json' };
     } catch {
       return { kind: 'json-invalid', label: 'Invalid JSON', transport: 'json' };

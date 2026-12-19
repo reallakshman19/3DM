@@ -107,7 +107,7 @@ export function installManagedStageJsonUi() {
     generatePipeBendPilotExport: () => runBrowserPipeBendPilotExport(true),
     generatePipeBendFlangePilotPackage: () => runBrowserPipeBendFlangePilotExport(true),
     generateCompleteRvmPackage: () => runBrowserExportV2FullPilotPackage(true),
-    generatePipeBendFlangeValvePilotPackage: () => runBrowserExportV2FullPilotPackage(true),
+    generatePipeBendFlangeValvePilotPackage: () => runBrowserValvePilotExport(true),
     generateSupportMarkerPilotPackage: () => runBrowserSupportMarkerPilotExport(true),
     clear: clearManagedStagePreview
   };
@@ -174,6 +174,7 @@ function restoreState(snapshot) {
 }
 
 async function loadUnifiedSourceFile(file) {
+  cancelPendingDisplayReconvert();
   const seq = ++activeLoadSeq;
   const prior = snapshotState();
   const sourceName = String(file?.name || 'unnamed');
@@ -197,6 +198,7 @@ async function loadUnifiedSourceFile(file) {
 }
 
 async function loadUnifiedSourceText(sourceText, sourceName = 'BM_CII_INPUT_managed_stage.json') {
+  cancelPendingDisplayReconvert();
   const seq = ++activeLoadSeq;
   const prior = snapshotState();
   isConverting = true;
@@ -253,7 +255,7 @@ async function runUxmlConversion(sourceText, sourceName, seq, detected) {
     filename: sourceName,
     supportScale: displayOpts.supportScale,
     overlayIsonote: displayOpts.overlayIsonote,
-    isonoteBoards: displayOpts.overlayIsonote || Boolean(displayOpts.isonoteText),
+    isonoteBoards: displayOpts.overlayIsonote,
     isonoteText: displayOpts.isonoteText
   });
   if (seq !== activeLoadSeq) return null;
@@ -332,7 +334,6 @@ async function runUxmlConversion(sourceText, sourceName, seq, detected) {
 }
 
 async function runStagedJsonConversion(sourceText, sourceName, seq, detected) {
-  resetSupportBasisToInputXml('managed-stage-file-load');
   const nextBasename = basenameWithoutExtension(sourceName, 'managed-stage');
   setStatus('Managed-stage JSON converting');
   updateInputStatus(`${sourceName} — managed-stage JSON`);
@@ -355,6 +356,8 @@ async function runStagedJsonConversion(sourceText, sourceName, seq, detected) {
   };
   const result = convertManagedStageJsonToRvmAtt(sourceText, options);
   if (seq !== activeLoadSeq) return null;
+
+  resetSupportBasisToInputXml('managed-stage-file-load');
 
   let coordinateAuditScene = null;
   let previewAudit = null;
@@ -591,6 +594,7 @@ function showManagedStagePreview(previewScene, mode = 'managed-stage-rvm') {
 }
 
 function clearManagedStagePreview() {
+  cancelPendingDisplayReconvert();
   activeLoadSeq += 1;
   isConverting = false;
   if (managedStageUiState.modelRoot?.parent) managedStageUiState.modelRoot.parent.remove(managedStageUiState.modelRoot);
@@ -664,6 +668,13 @@ function installManagedStageButtonInterceptors() {
   }, true);
 }
 
+function cancelPendingDisplayReconvert() {
+  if (displayReconvertTimer) {
+    clearTimeout(displayReconvertTimer);
+    displayReconvertTimer = null;
+  }
+}
+
 function readConversionDisplayOptions() {
   const rawScale = Number(document.getElementById('supportScaleInput')?.value ?? document.getElementById('supportScaleRange')?.value ?? 1);
   const supportScale = Number.isFinite(rawScale) && rawScale > 0 ? Math.min(10, Math.max(0.1, rawScale)) : 1;
@@ -681,10 +692,14 @@ function installConversionDisplayControls() {
 
   const scheduleReconvert = () => {
     if (!managedStageUiState.sourceText) return;
-    if (displayReconvertTimer) clearTimeout(displayReconvertTimer);
+    cancelPendingDisplayReconvert();
+    const expectedSeq = activeLoadSeq;
+    const expectedSource = managedStageUiState.sourceText;
     displayReconvertTimer = setTimeout(() => {
       displayReconvertTimer = null;
-      if (!managedStageUiState.sourceText) return;
+      if (isConverting || expectedSeq !== activeLoadSeq || !managedStageUiState.sourceText || managedStageUiState.sourceText !== expectedSource) {
+        return;
+      }
       loadUnifiedSourceText(managedStageUiState.sourceText, managedStageUiState.sourceName || 'model.uxml').catch((error) => {
         log(`ERROR updating view (${managedStageUiState.sourceName}): ${error?.message || error}`);
       });

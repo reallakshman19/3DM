@@ -116,12 +116,12 @@ function parseXmlDeclaration(text, pos) {
     throw new SyntaxError('Malformed XML declaration: missing closing "?>"');
   }
   const inner = text.slice(pos + 2, end);
-  if (!/^xml(?:\s+[\s\S]*)?$/i.test(inner)) {
-    throw new SyntaxError('Unsupported XML processing instruction in native UXML');
+  if (!/^xml\s+[\s\S]*$/.test(inner)) {
+    throw new SyntaxError('Malformed or unsupported XML declaration in native UXML (expected <?xml version="..."?>)');
   }
-  if (/^xml\s/i.test(inner)) {
-    // Validate pseudo-attributes so malformed <?xml ...?> syntax is rejected.
-    parseTagAttributes(inner.slice(3), '<?xml?>');
+  const declAttrs = parseTagAttributes(inner.slice(3), '<?xml?>');
+  if (!declAttrs.version) {
+    throw new SyntaxError('Malformed XML declaration: missing required version attribute');
   }
   return end + 2;
 }
@@ -449,10 +449,12 @@ export function parseNativeUxmlXml(rawText) {
         );
       }
       const hasProfile = Object.prototype.hasOwnProperty.call(tok.attrs, 'profile');
-      const profile = hasProfile ? tok.attrs.profile : SUPPORTED_UXML_PROFILES[0];
-      if (!SUPPORTED_UXML_PROFILES.includes(profile)) {
+      const profile = hasProfile ? tok.attrs.profile : '';
+      if (!profile || !SUPPORTED_UXML_PROFILES.includes(profile)) {
         throw new SyntaxError(
-          `Unsupported UXML profile "${profile}" (expected ${SUPPORTED_UXML_PROFILES.join(', ')})`
+          profile
+            ? `Unsupported UXML profile "${profile}" (expected ${SUPPORTED_UXML_PROFILES.join(', ')})`
+            : 'Missing required profile attribute on <UXML>'
         );
       }
       doc.schemaVersion = schemaVersion;

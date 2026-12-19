@@ -39,7 +39,9 @@ export function buildManagedStageRvmStitchManifest(profile = {}, exportModel = {
     });
     return { index: index + 1, inputName: record.name, reviewName: node.reviewName || '', fromNode: record.attributes?.FROM_NODE || '', toNode: record.attributes?.TO_NODE || '', type: record.type || '', dtxr: record.attributes?.DTXR || '', material: node.material ?? null, primitiveCount: primitives.length, primitiveCodes: primitives.map((primitive) => primitive.emittedCode), primitiveRoleTags: primitives.map((primitive) => primitive.primitiveRoleTag), primitives };
   });
-  const supportOverlayPrimitives = primitivePayloads.slice(primitiveCursor).map((decoded, index) => {
+  const supportOverlayPrimitives = primitivePayloads
+    .slice(primitiveCursor, primitiveCursor + plannedSupportPrimitives.length)
+    .map((decoded, index) => {
     const planned = plannedSupportPrimitives[index] || {};
     const expectedCode = PRIMITIVE_CODE_BY_KIND[planned.kind] || null;
     if (planned.kind && expectedCode !== Number(decoded.code)) issues.push(`support overlay primitive ${index + 1} code mismatch: expected ${expectedCode}, got ${decoded.code}`);

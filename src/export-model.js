@@ -92,7 +92,9 @@ export function buildRvmExportModel(model, options) {
       primitiveCount: countPrimitives(root),
       targetViewer: 'Navisworks',
       supportScale,
-      overlayIsonote: isUxml ? Boolean(opts.overlayIsonote || String(opts.isonoteText || '').trim()) : Boolean(opts.isonoteBoards !== false),
+      overlayIsonote: isUxml
+        ? (opts.overlayIsonote === true || (opts.overlayIsonote === undefined && Boolean(String(opts.isonoteText || '').trim())))
+        : Boolean(opts.isonoteBoards !== false),
       supportMode: isUxml ? 'uxml-actual' : (opts.supportMode || 'compare'),
       supportMarkerPolicy: model.sourceKind === 'stagedJson' ? SUPPORT_MARKER_PRIMITIVE_POLICY_SCHEMA : '',
       ...(isUxml && model.uxmlAudit ? { uxml: model.uxmlAudit } : {})
@@ -135,12 +137,13 @@ function createAnnotationNodes(model, options, elementByNode) {
 
   const customText = String(options.isonoteText || '').trim();
   const shouldEmitIsonotes = isUxml
-    ? ((options.overlayIsonote === true || Boolean(customText)) && options.isonoteBoards !== false)
+    ? ((options.overlayIsonote === true || (options.overlayIsonote === undefined && Boolean(customText))) && options.isonoteBoards !== false)
     : options.isonoteBoards !== false;
 
   if (shouldEmitIsonotes) {
     const sScale = normalizeSupportScale(options.supportScale);
     const modelUp = resolveModelUpAxis(model);
+    const isZUp = modelUp[2] > 0.5;
     const sourceEntries = isUxml
       ? [...buildUxmlIsonoteMap(model, customText).entries()]
       : [...(model.isonoteMap?.entries?.() || [])].map(([nodeId, note]) => [
@@ -163,16 +166,15 @@ function createAnnotationNodes(model, options, elementByNode) {
         ? add(add(point, scale(lateral, Math.max(od * 1.45, 165) * boardReach)), scale(upDir, Math.max(od * 1.4, 160) * boardReach))
         : add(add(point, scale(lateral, Math.max(od * 1.6, 170))), [0, Math.max(od * 1.1, 120), 0]);
       const noteText = entry.text || '';
+      const boxWide = Math.max(od * 2.6, 260) * boardScale;
+      const boxThin = Math.max(od * 0.08, 8) * boardScale;
+      const boxTall = Math.max(od * 0.9, 95) * boardScale;
       const primitives = [{
         kind: 'box',
         name: safeName(`ISONOTE_BOARD_BOX_${nodeId}`),
         center: boardPos,
         direction: [0, 0, 1],
-        lengths: [
-          Math.max(od * 2.6, 260) * boardScale,
-          Math.max(od * 0.08, 8) * boardScale,
-          Math.max(od * 0.9, 95) * boardScale
-        ],
+        lengths: isZUp ? [boxWide, boxThin, boxTall] : [boxWide, boxTall, boxThin],
         material: MATERIALS.warning
       }];
 
@@ -192,12 +194,13 @@ function createAnnotationNodes(model, options, elementByNode) {
         }
       }
 
+      const normalizedNodeAttr = /^\d+$/.test(String(nodeId ?? '').trim()) ? String(Number(nodeId)) : String(nodeId ?? '');
       nodes.push({
         name: safeName(`ISONOTE_BOARD_NODE_${nodeId}`),
         material: MATERIALS.warning,
         attributes: {
           TYPE: 'ISONOTE_NAME_PLATE',
-          NODE: String(Number(nodeId)),
+          NODE: normalizedNodeAttr,
           SOURCE: isUxml ? (entry.source || 'UXML_ISONOTE_OVERLAY') : 'ISONOTE SIDELOAD',
           SOURCE_NOTE_NAME: entry.supportTag || noteText,
           BOARD_TEXT: noteText,
@@ -287,14 +290,17 @@ function createUxmlComponentNode(element, elementByNode, model) {
     throw new Error(`Degenerate zero-length endpoints on UXML ${element.rawType || element.type} "${element.id}".`);
   }
 
-  const verifiedOd = positiveOptional(element.props?.odMm) ?? positiveOptional(element.props?.nominalBoreMm);
+  const rawType = String(element.rawType || element.type || '').toUpperCase();
+  const requirePhysicalOd = rawType === 'PIPE' || element.props?.odSource === 'unresolved';
+  const verifiedOd = requirePhysicalOd
+    ? positiveOptional(element.props?.odMm)
+    : (positiveOptional(element.props?.odMm) ?? positiveOptional(element.props?.nominalBoreMm));
   if (!(verifiedOd > 0)) {
-    throw new Error(`Missing required physical outside diameter (odMm/bore) for UXML ${element.rawType || element.type} "${element.id}".`);
+    throw new Error(`Missing required physical outside diameter (odMm) for UXML ${element.rawType || element.type} "${element.id}".`);
   }
 
   const radius = verifiedOd / 2;
   const material = componentMaterial(element);
-  const rawType = String(element.rawType || element.type || '').toUpperCase();
   const baseName = safeName(element.id);
   const dir = normalize(fullDelta);
   const modelUp = resolveModelUpAxis(model);
@@ -455,8 +461,8 @@ function uxmlReducerPrimitives({ baseName, fullStart, fullEnd, dir, fullLength, 
 
 function uxmlFlangePrimitives({ baseName, fullStart, fullEnd, dir, fullLength, radius, element, material, modelUp }) {
   const rawPlateT = positiveOptional(element.props?.flangeThicknessMm);
-  const plateT = rawPlateT && rawPlateT < fullLength - 1e-3
-    ? rawPlateT
+  const plateT = rawPlateT != null
+    ? (rawPlateT < fullLength - 1e-3 ? rawPlateT : null)
     : (fullLength >= 18 ? clampVal(fullLength * 0.28, 8, fullLength * 0.65) : null);
 
   if (!plateT) {
@@ -570,7 +576,7 @@ function uxmlFlangePrimitives({ baseName, fullStart, fullEnd, dir, fullLength, r
 
 function uxmlTeePrimitives({ baseName, fullStart, fullEnd, dir, fullLength, radius, verifiedOd, element, material }) {
   const primitives = [];
-  const brOd = positiveOptional(element.props?.branchOdMm) ?? verifiedOd;
+  const brOd = positiveOptional(element.props?.branchOdMm) ?? positiveOptional(element.props?.branchBoreMm) ?? verifiedOd;
   const brRadius = brOd / 2;
   const cp = Array.isArray(element.props?.cpPointMm) ? element.props.cpPointMm : scale(add(fullStart, fullEnd), 0.5);
   const bp = Array.isArray(element.props?.branchPointMm) ? element.props.branchPointMm : null;
@@ -686,13 +692,6 @@ function uxmlValvePrimitives({ baseName, fullStart, fullEnd, dir, fullLength, ra
   const primitives = [];
   const subtype = String(element.props?.valveSubtype || element.rawType || element.type || '').toUpperCase();
   const bodyMat = MATERIALS.valve;
-  const cpRaw = Array.isArray(element.props?.cpPointMm) ? element.props.cpPointMm : null;
-  let mid = scale(add(fullStart, fullEnd), 0.5);
-  if (cpRaw) {
-    const along = dot(sub(cpRaw, fullStart), dir);
-    if (along > fullLength * 0.1 && along < fullLength * 0.9) mid = cpRaw;
-  }
-
   const endFlangeT = positiveOptional(element.props?.flangeThicknessMm) ?? clampVal(Math.min(fullLength * 0.085, radius * 0.34), 10, 34);
   const endFlangeR = clampVal(positiveOptional(element.props?.flangeOdMm) ? element.props.flangeOdMm / 2 : radius * 1.44, radius * 1.24, radius * 1.65);
   let innerStart = fullStart;
@@ -721,7 +720,20 @@ function uxmlValvePrimitives({ baseName, fullStart, fullEnd, dir, fullLength, ra
   }
 
   const innerLen = Math.max(vecLength(sub(innerEnd, innerStart)), 1);
-  if (subtype.includes('BALL') || subtype.includes('PLUG')) {
+  const isBallOrPlug = subtype.includes('BALL') || subtype.includes('PLUG');
+  const bodyMargin = isBallOrPlug
+    ? clampVal(radius * 1.28, radius * 1.12, innerLen * 0.35) * 0.55
+    : clampVal(innerLen * 0.16, radius * 0.25, innerLen * 0.28);
+  const cpRaw = Array.isArray(element.props?.cpPointMm) ? element.props.cpPointMm : null;
+  let mid = scale(add(innerStart, innerEnd), 0.5);
+  if (cpRaw) {
+    const alongInner = dot(sub(cpRaw, innerStart), dir);
+    if (alongInner > 0 && alongInner < innerLen) {
+      const clampedAlong = clampVal(alongInner, bodyMargin, Math.max(bodyMargin, innerLen - bodyMargin));
+      mid = add(innerStart, scale(dir, clampedAlong));
+    }
+  }
+  if (isBallOrPlug) {
     const ballR = clampVal(radius * 1.28, radius * 1.12, innerLen * 0.35);
     primitives.push({
       kind: 'sphere',
@@ -825,14 +837,15 @@ function uxmlValvePrimitives({ baseName, fullStart, fullEnd, dir, fullLength, ra
     });
     const ptrCenter = add(mid, scale(stemAxis, radius * 1.65));
     primitives.push({
-      kind: 'pyramid',
+      kind: 'snout',
       name: `${baseName}_CHECK_ARROW`,
       center: ptrCenter,
       direction: dir,
-      bottom: [radius * 0.36, radius * 0.36],
-      top: [0.02, 0.02],
-      offset: [0, 0],
+      radiusBottom: radius * 0.36,
+      radiusTop: Math.max(radius * 0.04, 0.5),
       height: Math.min(innerLen * 0.45, radius * 1.4),
+      offsetX: 0,
+      offsetY: 0,
       material: MATERIALS.warning
     });
     return primitives;
@@ -1284,71 +1297,84 @@ function supportPrimitives(model, record, elementByNode, options = {}) {
   const node = nodePosition(model, record.node);
   if (!node) return [];
   const sScale = normalizeSupportScale(options.supportScale);
+  const modelUp = options.modelUp || resolveModelUpAxis(model);
+  const upDir = record.axis === 'GLOBAL_Z' ? [0, 0, 1] : record.axis === 'GLOBAL_Y' ? [0, 1, 0] : modelUp;
   const point = pointFromNode(node);
   const tangent = normalize(record.hostTangent || localTangent(elementByNode, record.node));
   const od = positiveOptional(record.hostOdMm) ?? localOd(elementByNode, record.node);
   const contactRadius = od / 2;
   const visualLane = od * 2 / 3;
-  const gap = Number.isFinite(record.gapMm) ? record.gapMm * 10 : 0;
+  const isUxmlRecord = record.source === 'UXML' || model?.sourceKind === 'UXML';
+  const useSnoutHead = isUxmlRecord;
+  const axialLaneDir = Math.abs(dot(upDir, tangent)) < 0.85 ? scale(upDir, -1) : orthogonal(tangent);
+  const gap = Number.isFinite(record.gapMm) ? (isUxmlRecord ? record.gapMm : record.gapMm * 10) : 0;
   const symbolLength = Math.max(od * 1.2, 80) * sScale;
   const arrowRadius = Math.max(od * 0.08, 8) * sScale;
   const material = supportMaterial(record.family);
   const prefix = safeName(`${record.sourceClass}_${record.node}_${record.family}`);
 
   if (record.family === 'REST') {
-    const tip = add(point, [0, -contactRadius - gap, 0]);
-    return arrowTowardTip(`${prefix}_PLUS_Y`, tip, [0, 1, 0], symbolLength, arrowRadius, material);
+    const tip = add(point, scale(upDir, -contactRadius - gap));
+    return arrowTowardTip(`${prefix}_PLUS_Y`, tip, upDir, symbolLength, arrowRadius, material, useSnoutHead);
   }
 
   if (record.family === 'HOLDDOWN') {
-    const topTip = add(point, [0, contactRadius + gap, 0]);
-    const bottomTip = add(point, [0, -contactRadius - gap, 0]);
-    return arrowTowardTip(`${prefix}_DOWN`, topTip, [0, -1, 0], symbolLength, arrowRadius, material)
-      .concat(arrowTowardTip(`${prefix}_UP`, bottomTip, [0, 1, 0], symbolLength, arrowRadius, material));
+    const topTip = add(point, scale(upDir, contactRadius + gap));
+    const bottomTip = add(point, scale(upDir, -contactRadius - gap));
+    return arrowTowardTip(`${prefix}_DOWN`, topTip, scale(upDir, -1), symbolLength, arrowRadius, material, useSnoutHead)
+      .concat(arrowTowardTip(`${prefix}_UP`, bottomTip, upDir, symbolLength, arrowRadius, material, useSnoutHead));
   }
 
   if (record.family === 'GUIDE') {
-    return guideAxesForTangent(tangent).flatMap((axis) => {
+    return guideAxesForTangent(tangent, modelUp).flatMap((axis) => {
       const dir = axisVector(`+${axis}`);
       const plusTip = add(point, scale(dir, contactRadius + gap));
       const minusTip = add(point, scale(dir, -contactRadius - gap));
-      return arrowTowardTip(`${prefix}_PLUS_${axis}`, plusTip, scale(dir, -1), symbolLength, arrowRadius, material)
-        .concat(arrowTowardTip(`${prefix}_MINUS_${axis}`, minusTip, dir, symbolLength, arrowRadius, material));
+      return arrowTowardTip(`${prefix}_PLUS_${axis}`, plusTip, scale(dir, -1), symbolLength, arrowRadius, material, useSnoutHead)
+        .concat(arrowTowardTip(`${prefix}_MINUS_${axis}`, minusTip, dir, symbolLength, arrowRadius, material, useSnoutHead));
     });
   }
 
   if (record.family === 'LINE_STOP' || record.family === 'LIMIT' || record.family === 'ANCHOR') {
-    const lane = scale(orthogonal(tangent), visualLane);
+    const useDiag = record.family === 'ANCHOR' && isUxmlRecord;
+    const anchorDiag = useDiag ? diagonalLanePerpToTangent(tangent, upDir) : axialLaneDir;
+    const lane = scale(anchorDiag, useDiag ? (contactRadius + arrowRadius * 1.8) : visualLane);
     const center = add(point, lane);
     const separation = gap > 0 ? gap : 0;
     const tipA = add(center, scale(tangent, separation / 2));
     const tipB = add(center, scale(tangent, -separation / 2));
-    return arrowTowardTip(`${prefix}_AXIAL_A`, tipA, scale(tangent, -1), symbolLength, arrowRadius, material)
-      .concat(arrowTowardTip(`${prefix}_AXIAL_B`, tipB, tangent, symbolLength, arrowRadius, material));
+    const axial = arrowTowardTip(`${prefix}_AXIAL_A`, tipA, scale(tangent, -1), symbolLength, arrowRadius, material, useSnoutHead)
+      .concat(arrowTowardTip(`${prefix}_AXIAL_B`, tipB, tangent, symbolLength, arrowRadius, material, useSnoutHead));
+    if (useDiag) {
+      const lateral = allLateralAxesForTangent(tangent).flatMap((axis) => {
+        const dir = axisVector(`+${axis}`);
+        const plusTip = add(point, scale(dir, contactRadius + gap));
+        const minusTip = add(point, scale(dir, -contactRadius - gap));
+        return arrowTowardTip(`${prefix}_ANCHOR_PLUS_${axis}`, plusTip, scale(dir, -1), symbolLength * 0.85, arrowRadius, material, useSnoutHead)
+          .concat(arrowTowardTip(`${prefix}_ANCHOR_MINUS_${axis}`, minusTip, dir, symbolLength * 0.85, arrowRadius, material, useSnoutHead));
+      });
+      return axial.concat(lateral);
+    }
+    return axial;
   }
 
   if (record.family === 'AXIS_RESTRAINT') {
     const dir = axisVector(record.axis || '+X');
     const parallel = Math.abs(dot(dir, tangent)) > 0.85;
-    const lane = parallel ? scale(orthogonal(tangent), visualLane) : [0, 0, 0];
+    const lane = parallel ? scale(axialLaneDir, visualLane) : [0, 0, 0];
     const tip = add(add(point, lane), scale(dir, contactRadius + gap));
-    return arrowTowardTip(`${prefix}_${record.axis || 'AXIS'}`, tip, scale(dir, -1), symbolLength, arrowRadius, material);
+    return arrowTowardTip(`${prefix}_${record.axis || 'AXIS'}`, tip, scale(dir, -1), symbolLength, arrowRadius, material, useSnoutHead);
   }
 
   if (record.family === 'AXIS_RESTRAINT_UNRESOLVED') {
-    return [boxPrimitive(`${prefix}_WARNING_BOX`, add(point, [0, Math.max(od, 100) * sScale, od * 0.65 * sScale]), [od * 0.5 * sScale, od * 0.5 * sScale, od * 0.5 * sScale], MATERIALS.warning)];
+    return [boxPrimitive(`${prefix}_WARNING_BOX`, add(point, scale(upDir, Math.max(od, 100) * sScale)), [od * 0.5 * sScale, od * 0.5 * sScale, od * 0.5 * sScale], MATERIALS.warning)];
   }
 
   if (record.family === 'SPRING_WARNING' || record.family === 'SPRING') {
-    return springWarningPrimitives(prefix, add(point, [0, -contactRadius - gap - symbolLength * 0.65, 0]), tangent, od, material, sScale);
+    return springWarningPrimitives(prefix, point, upDir, contactRadius, gap, symbolLength, tangent, od, material, sScale, isUxmlRecord);
   }
 
-  if (record.family === 'ANCHOR') {
-    const anchorExtent = Math.max(od * 0.55, 55) * sScale;
-    return [boxPrimitive(`${prefix}_ANCHOR_BOX`, point, [anchorExtent, anchorExtent, anchorExtent], material)];
-  }
-
-  return [boxPrimitive(`${prefix}_UNMAPPED_BOX`, add(point, [0, od * sScale, 0]), [od * 0.45 * sScale, od * 0.45 * sScale, od * 0.45 * sScale], MATERIALS.warning)];
+  return [boxPrimitive(`${prefix}_UNMAPPED_BOX`, add(point, scale(upDir, od * sScale)), [od * 0.45 * sScale, od * 0.45 * sScale, od * 0.45 * sScale], MATERIALS.warning)];
 }
 
 function supportAttributes(record, exportName, supportScale = 1) {
@@ -1382,33 +1408,48 @@ function supportAttributes(record, exportName, supportScale = 1) {
   };
 }
 
-function arrowTowardTip(name, tip, directionTowardTip, length, radius, material) {
+function arrowTowardTip(name, tip, directionTowardTip, length, radius, material, useSnoutHead = false) {
   const dir = normalize(directionTowardTip);
   const headLength = length * 0.32;
   const stemLength = length - headLength;
   const stemCenter = sub(tip, scale(dir, headLength + stemLength / 2));
   const headCenter = sub(tip, scale(dir, headLength / 2));
+  const stemRadius = useSnoutHead ? radius * 0.38 : radius * 0.35;
+  const headPrimitive = useSnoutHead
+    ? {
+        kind: 'snout',
+        name: `${name}_HEAD`,
+        center: headCenter,
+        direction: dir,
+        radiusBottom: radius * 1.45,
+        radiusTop: Math.max(radius * 0.06, 0.5),
+        height: headLength,
+        offsetX: 0,
+        offsetY: 0,
+        material
+      }
+    : {
+        kind: 'pyramid',
+        name: `${name}_HEAD`,
+        center: headCenter,
+        direction: dir,
+        bottom: [radius * 2, radius * 2],
+        top: [Math.max(radius * 0.05, 0.01), Math.max(radius * 0.05, 0.01)],
+        offset: [0, 0],
+        height: headLength,
+        material
+      };
   return [
     {
       kind: 'cylinder',
       name: `${name}_STEM`,
       center: stemCenter,
       direction: dir,
-      radius: radius * 0.35,
+      radius: stemRadius,
       length: stemLength,
       material
     },
-    {
-      kind: 'pyramid',
-      name: `${name}_HEAD`,
-      center: headCenter,
-      direction: dir,
-      bottom: [radius * 2, radius * 2],
-      top: [Math.max(radius * 0.05, 0.01), Math.max(radius * 0.05, 0.01)],
-      offset: [0, 0],
-      height: headLength,
-      material
-    }
+    headPrimitive
   ];
 }
 
@@ -1423,10 +1464,60 @@ function boxPrimitive(name, center, lengths, material) {
   };
 }
 
-function springWarningPrimitives(prefix, center, tangent, od, material, sScale = 1) {
+function springWarningPrimitives(prefix, point, upDir, contactRadius, gap, symbolLength, tangent, od, material, sScale = 1, isUxml = false) {
   const count = 5;
   const spacing = Math.max(od * 0.18, 18) * sScale;
-  const radius = Math.max(od * 0.06, 6) * sScale;
+  const radius = Math.max(od * 0.065, 6.5) * sScale;
+  if (isUxml) {
+    const isVertical = Math.abs(dot(upDir, tangent)) > 0.85;
+    const stackLen = Math.max((count - 1) * spacing, od * 0.65 * sScale);
+    const barLen = Math.max(od * 0.65, 52) * sScale;
+    const lateralOut = isVertical ? orthogonal(tangent) : [0, 0, 0];
+    const center = isVertical
+      ? add(point, scale(lateralOut, contactRadius + gap + Math.max(od * 0.45 * sScale, 42)))
+      : add(point, scale(upDir, -contactRadius - gap - symbolLength * 0.65));
+    const coilDir = isVertical ? normalize(cross(upDir, lateralOut)) : orthogonal(tangent);
+    const primitives = [];
+    for (let index = 0; index < count; index += 1) {
+      const offset = (index - (count - 1) / 2) * spacing;
+      primitives.push({
+        kind: 'cylinder',
+        name: `${prefix}_SPRING_${index + 1}`,
+        center: add(center, scale(upDir, offset)),
+        direction: coilDir,
+        radius,
+        length: barLen,
+        material
+      });
+    }
+    primitives.push({
+      kind: 'cylinder',
+      name: `${prefix}_SPRING_ROD`,
+      center,
+      direction: upDir,
+      radius: radius * 0.55,
+      length: stackLen + radius * 4,
+      material
+    });
+    if (isVertical) {
+      const armStart = add(point, scale(lateralOut, contactRadius));
+      const armDelta = sub(center, armStart);
+      const armLen = vecLength(armDelta);
+      if (armLen > 1) {
+        primitives.push({
+          kind: 'cylinder',
+          name: `${prefix}_SPRING_BRACKET`,
+          center: scale(add(armStart, center), 0.5),
+          direction: normalize(armDelta),
+          radius: radius * 0.55,
+          length: armLen,
+          material
+        });
+      }
+    }
+    return primitives;
+  }
+  const center = add(point, scale(upDir, -contactRadius - gap - symbolLength * 0.65));
   const length = Math.max(od * 0.55, 45) * sScale;
   const lateral = orthogonal(tangent);
   const primitives = [];
@@ -1437,7 +1528,7 @@ function springWarningPrimitives(prefix, center, tangent, od, material, sScale =
       name: `${prefix}_SPRING_${index + 1}`,
       center: add(center, scale(tangent, offset)),
       direction: lateral,
-      radius,
+      radius: Math.max(od * 0.06, 6) * sScale,
       length,
       material
     });
@@ -1474,11 +1565,30 @@ function localOd(elementByNode, nodeId) {
   return positiveNumber(elements[0].props.odMm ?? elements[0].props.bore, 100);
 }
 
-function guideAxesForTangent(tangent) {
+function guideAxesForTangent(tangent, modelUp = [0, 1, 0]) {
   const axis = dominantAxis(tangent);
+  if (modelUp[2] > 0.5) {
+    if (axis === 'X') return ['Y'];
+    if (axis === 'Y') return ['X'];
+    return ['X', 'Y'];
+  }
   if (axis === 'X') return ['Z'];
   if (axis === 'Z') return ['X'];
   return ['X', 'Z'];
+}
+
+function allLateralAxesForTangent(tangent) {
+  const axis = dominantAxis(tangent);
+  if (axis === 'X') return ['Y', 'Z'];
+  if (axis === 'Y') return ['X', 'Z'];
+  return ['X', 'Y'];
+}
+
+function diagonalLanePerpToTangent(tangent, upDir) {
+  const p1 = orthogonal(tangent);
+  const p2 = normalize(cross(tangent, p1));
+  const cand = normalize(add(p1, p2));
+  return dot(cand, upDir) <= 0 ? cand : scale(cand, -1);
 }
 
 function dominantAxis(vector) {

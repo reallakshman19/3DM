@@ -257,10 +257,17 @@ function updateIsonoteBoards() {
 
   candidates.sort((a, b) => a.distance - b.distance || String(a.object.name).localeCompare(String(b.object.name)));
   const accepted = [];
+  let preservedVisible = 0;
+  const MAX_PRESERVED_CALLOUT_BOARDS = 32;
   for (const candidate of candidates) {
     if (candidate.object.userData?.preserveRvmCalloutLayout) {
-      candidate.object.quaternion.copy(camera.quaternion);
-      setManagedVisible(candidate.object, true);
+      if (preservedVisible < MAX_PRESERVED_CALLOUT_BOARDS) {
+        preservedVisible += 1;
+        candidate.object.quaternion.copy(camera.quaternion);
+        setManagedVisible(candidate.object, true);
+      } else {
+        setManagedVisible(candidate.object, false);
+      }
       continue;
     }
     const spaced = accepted.every((other) => screenDistanceSq(candidate.screen, other.screen) >= ISONOTE_MIN_SCREEN_PX * ISONOTE_MIN_SCREEN_PX);

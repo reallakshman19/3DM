@@ -2,16 +2,27 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const PLAYWRIGHT_CANDIDATES = [
   process.env.PLAYWRIGHT_MODULE_PATH,
   'playwright',
-  'C:/Users/reall/Documents/antigravity/radiant-brahmagupta/3D_Converters/node_modules/playwright',
-  'C:/Users/reall/AppData/Local/pdfhub-node22/node_modules/playwright'
+  path.resolve('../3D_Converters/node_modules/playwright')
 ].filter(Boolean);
+
+function resolveRvmParserExecutable() {
+  const fromEnv = process.env.RVMPARSER_PATH;
+  if (fromEnv && fs.existsSync(fromEnv)) return fromEnv;
+  const whichCmd = process.platform === 'win32' ? 'where' : 'which';
+  const probe = spawnSync(whichCmd, ['rvmparser'], { encoding: 'utf8' });
+  if (probe.status === 0) {
+    const candidate = String(probe.stdout || '').split(/\r?\n/).map((s) => s.trim()).find(Boolean);
+    if (candidate && fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+}
 let chromium = null;
 for (const candidate of PLAYWRIGHT_CANDIDATES) {
   try {
@@ -220,9 +231,9 @@ try {
   assert.equal(wtAudit.uxml.physicalSupportCount, 11);
   assert.equal(wtAudit.uxml.restraintCount, 12);
 
-  // Run independent rvmparser readback on actual browser-downloaded bytes!
-  const rvmParserPath = 'C:/Users/reall/.gemini/antigravity/brain/ee86f186-3f35-4f38-8ec0-7c7dfc3fb7d9/scratch/tools/rvmparser.exe';
-  if (fs.existsSync(rvmParserPath)) {
+  // Run independent rvmparser readback on actual browser-downloaded bytes when available!
+  const rvmParserPath = resolveRvmParserExecutable();
+  if (rvmParserPath) {
     const dlDir = path.join(tmpDir, 'browser-dl');
     fs.mkdirSync(dlDir, { recursive: true });
     fs.writeFileSync(path.join(dlDir, 'WT01_C2.rvm'), wtDownloads[0].bytes);
@@ -235,6 +246,8 @@ try {
       path.join(dlDir, 'WT01_C2.att')
     ]);
     assert.ok(fs.statSync(path.join(dlDir, 'WT01_C2.glb')).size > 10000);
+  } else {
+    console.log('   SKIP: rvmparser executable not found (set RVMPARSER_PATH to enable independent browser binary readback).');
   }
 
   console.log('Browser Check 2b: Adjust Support Scale (2x) + Overlay ISONOTE -> live canvas & RVM/ATT update...');
@@ -249,16 +262,19 @@ try {
     const root = window.__viewerApi?.getModelRoot?.();
     let boards = 0;
     let snouts = 0;
+    let supportHeads = 0;
     let hwRims = 0;
     root?.traverse?.((obj) => {
       if (obj.name?.endsWith('_TEXT_BOARD')) boards += 1;
       if (obj.isMesh && /(_CONICAL_BODY|_WELD_NECK_HUB|_NECK_\d+|_BRANCH_SADDLE|_OLET_SADDLE)$/.test(obj.name || '')) snouts += 1;
+      if (obj.isMesh && obj.userData?.primitiveCode === 7 && /_HEAD$/.test(obj.name || '')) supportHeads += 1;
       if (obj.isMesh && /_HW_RIM_\d+$/.test(obj.name || '')) hwRims += 1;
     });
-    return { boards, snouts, hwRims };
+    return { boards, snouts, supportHeads, hwRims };
   });
   assert.equal(updatedCanvas.boards, 11, 'Canvas renders all 11 ISONOTE boards when Overlay ISONOTE is enabled');
   assert.ok(updatedCanvas.snouts >= 8, `Canvas renders upgraded snout geometry on UXML fittings (got ${updatedCanvas.snouts})`);
+  assert.ok(updatedCanvas.supportHeads >= 28, `Canvas renders code-7 snout support arrowheads (got ${updatedCanvas.supportHeads})`);
   assert.equal(updatedCanvas.hwRims, 12, 'Canvas renders 12-segment valve handwheel rim');
   const scaledDl = await captureDownloadsForClicks(page, ['#downloadRvmBtn', '#downloadAttBtn', '#downloadAuditBtn']);
   const scaledAudit = JSON.parse(scaledDl[2].bytes.toString('utf8'));
@@ -266,10 +282,19 @@ try {
   assert.equal(scaledAudit.isonoteBoardCount, 11);
   assert.ok(scaledDl[1].bytes.toString('utf8').includes("TYPE := 'ISONOTE_NAME_PLATE'"));
   assert.ok(scaledDl[1].bytes.toString('utf8').includes("SUPPORT_SCALE := '2'"));
-  // Restore default UI options before downstream checks
+  // Ensure unchecking Overlay ISONOTE removes overlays even while #overlayIsonoteText has text
+  await page.click('.workflow-isonote-notes summary');
+  await page.fill('#overlayIsonoteText', 'S-01: CUSTOM TEST');
+  await page.dispatchEvent('#overlayIsonoteText', 'change');
+  await page.waitForFunction(() => (window.__3D_MARKUP_MANAGED_STAGE_JSON_UI__?.getActiveArtifact?.()?.audit?.isonoteBoardCount || 0) === 11, null, { timeout: 15000 });
+  await page.uncheck('#overlayIsonoteToggle');
+  await page.waitForFunction(() => {
+    const a = window.__3D_MARKUP_MANAGED_STAGE_JSON_UI__?.getActiveArtifact?.()?.audit;
+    return a && a.isonoteBoardCount === 0;
+  }, null, { timeout: 15000 });
+  await page.fill('#overlayIsonoteText', '');
   await page.fill('#supportScaleInput', '1');
   await page.dispatchEvent('#supportScaleInput', 'change');
-  await page.uncheck('#overlayIsonoteToggle');
   await page.waitForFunction(() => {
     const a = window.__3D_MARKUP_MANAGED_STAGE_JSON_UI__?.getActiveArtifact?.()?.audit;
     return a && a.supportScale === 1 && a.isonoteBoardCount === 0;
@@ -334,9 +359,17 @@ try {
   // Restore normal HTMLInputElement.prototype files descriptor for subsequent setInputFiles calls!
   await page.evaluate(() => { delete document.getElementById('xmlFile').files; });
 
-  console.log('Browser Check 6: Real picker upload of oblique_picker.uxml...');
+  console.log('Browser Check 6: Real picker upload of oblique_picker.uxml cancels pending displayReconvertTimer...');
+  // Trigger a 120ms debounced reconvert right before uploading oblique_picker.uxml; timer must NOT clobber the new upload
+  await page.fill('#supportScaleInput', '1.5');
+  await page.dispatchEvent('#supportScaleInput', 'change');
   await page.setInputFiles('#xmlFile', obliquePath);
   await page.waitForFunction(() => window.__3D_MARKUP_MANAGED_STAGE_JSON_UI__?.getActiveSourceName?.() === 'oblique_picker.uxml', null, { timeout: 10000 });
+  await page.waitForTimeout(220);
+  assert.equal(await page.evaluate(() => window.__3D_MARKUP_MANAGED_STAGE_JSON_UI__?.getActiveSourceName?.()), 'oblique_picker.uxml');
+  await page.fill('#supportScaleInput', '1');
+  await page.dispatchEvent('#supportScaleInput', 'change');
+  await page.waitForFunction(() => window.__3D_MARKUP_MANAGED_STAGE_JSON_UI__?.getActiveArtifact?.()?.audit?.supportScale === 1, null, { timeout: 10000 });
   const oblDl = await captureDownloadsForClicks(page, ['#downloadRvmBtn', '#downloadAttBtn', '#downloadAuditBtn']);
   assert.equal(oblDl[0].filename, 'oblique_picker.rvm');
   assert.equal(oblDl[1].filename, 'oblique_picker.att');
