@@ -1,7 +1,7 @@
 import {
   buildSupportRestraintPrimitiveRecords,
   assertSupportRestraintWriterSafePrimitives
-} from './support-restraint-primitive-adapter.js?v=bust-cache-4';
+} from './support-restraint-primitive-adapter.js?v=bust-cache-7-uxml';
 import { resolveSupportRestraintVisualSpec } from './support-restraint-visual-catalog.js?v=bust-cache-4';
 
 /**
@@ -26,11 +26,15 @@ export function applySupportRestraintCatalogueExportParity(exportModel, model, o
   }
 
   const elementByNode = buildElementIndex(model);
+  const supportRecordByNode = buildSupportRecordIndex(model);
   const supportGroup = findNode(root, (node) => node.attributes?.ROLE === 'SUPPORTS_RESTRAINTS');
   const supportNodes = (supportGroup?.children || []).filter((node) => node.attributes?.TYPE === 'SUPPORT_RESTRAINT');
   let rewrittenNodes = 0;
   let rewrittenPrimitives = 0;
   const families = new Set();
+
+  const supportScale = normalizeSupportScale(options.supportScale);
+  const modelUp = model?.sourceKind === 'UXML' ? [0, 0, 1] : [0, 1, 0];
 
   for (const supportNode of supportNodes) {
     const attrs = supportNode.attributes || {};
@@ -56,13 +60,19 @@ export function applySupportRestraintCatalogueExportParity(exportModel, model, o
       sourceNoteName: attrs.SOURCE_NOTE_NAME,
       material: supportNode.material
     };
+    const matchedRecord = supportRecordByNode.get(String(attrs.ID || supportNode.name || ''))
+      || supportRecordByNode.get(`${attrs.NODE}:${attrs.FAMILY}:${attrs.SOURCE_NOTE_NAME}`)
+      || null;
     const primitives = buildSupportRestraintPrimitiveRecords(record, {
       point: pointFromNode(pointNode),
-      tangent: localTangent(elementByNode, nodeId),
-      od: localOd(elementByNode, nodeId),
+      tangent: matchedRecord?.hostTangent || localTangent(elementByNode, nodeId),
+      od: positiveNumber(matchedRecord?.hostOdMm, localOd(elementByNode, nodeId)),
       gapMm: record.gapMm,
+      supportScale,
+      modelUp,
       material: supportNode.material,
       sourceClass: attrs.SOURCE_CLASS,
+      source: attrs.SOURCE,
       node: nodeId
     });
     assertSupportRestraintWriterSafePrimitives(primitives);
@@ -74,6 +84,7 @@ export function applySupportRestraintCatalogueExportParity(exportModel, model, o
     }));
     supportNode.attributes = {
       ...attrs,
+      SUPPORT_SCALE: String(supportScale),
       SUPPORT_CATALOGUE_VISUAL: 'TRUE',
       SUPPORT_CATALOGUE_FAMILY: spec.family,
       SUPPORT_CATALOGUE_RECIPE_ID: spec.recipeId,
@@ -89,6 +100,7 @@ export function applySupportRestraintCatalogueExportParity(exportModel, model, o
 
   exportModel.audit = {
     ...(exportModel.audit || {}),
+    primitiveCount: countPrimitives(root),
     supportCatalogueExportParity: rewrittenNodes > 0,
     supportCatalogueRewrittenNodeCount: rewrittenNodes,
     supportCataloguePrimitiveCount: rewrittenPrimitives,
@@ -102,6 +114,13 @@ export function applySupportRestraintCatalogueExportParity(exportModel, model, o
   return exportModel;
 }
 
+function countPrimitives(node) {
+  if (!node) return 0;
+  let total = Array.isArray(node.primitives) ? node.primitives.length : 0;
+  for (const child of node.children || []) total += countPrimitives(child);
+  return total;
+}
+
 function findNode(node, predicate) {
   if (!node) return null;
   if (predicate(node)) return node;
@@ -112,11 +131,17 @@ function findNode(node, predicate) {
   return null;
 }
 
+function nodeKey(nodeId) {
+  const s = String(nodeId ?? '').trim();
+  return /^\d+$/.test(s) ? String(Number(s)) : s;
+}
+
 function buildElementIndex(model) {
   const index = new Map();
   for (const element of model.elements || []) {
     for (const node of [element.fromNode, element.toNode]) {
-      const key = String(Number(node));
+      const key = nodeKey(node);
+      if (!key) continue;
       if (!index.has(key)) index.set(key, []);
       index.get(key).push(element);
     }
@@ -125,7 +150,9 @@ function buildElementIndex(model) {
 }
 
 function nodePosition(model, nodeId) {
-  return model.nodes?.get(String(Number(nodeId))) || null;
+  const raw = String(nodeId ?? '').trim();
+  if (!raw || !model?.nodes) return null;
+  return model.nodes.get(raw) || model.nodes.get(nodeKey(raw)) || null;
 }
 
 function pointFromNode(node) {
@@ -133,7 +160,7 @@ function pointFromNode(node) {
 }
 
 function localTangent(elementByNode, nodeId) {
-  const elements = elementByNode.get(String(Number(nodeId))) || [];
+  const elements = elementByNode.get(String(nodeId ?? '').trim()) || elementByNode.get(nodeKey(nodeId)) || [];
   if (!elements.length) return [1, 0, 0];
   const element = elements[0];
   const tangent = [element.dx, element.dy, element.dz];
@@ -141,9 +168,24 @@ function localTangent(elementByNode, nodeId) {
 }
 
 function localOd(elementByNode, nodeId) {
-  const elements = elementByNode.get(String(Number(nodeId))) || [];
+  const elements = elementByNode.get(String(nodeId ?? '').trim()) || elementByNode.get(nodeKey(nodeId)) || [];
   if (!elements.length) return 100;
-  return positiveNumber(elements[0].props?.bore, 100);
+  return positiveNumber(elements[0].props?.odMm ?? elements[0].props?.bore, 100);
+}
+
+function normalizeSupportScale(value) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.min(10, Math.max(0.1, parsed)) : 1;
+}
+
+function buildSupportRecordIndex(model) {
+  const index = new Map();
+  for (const r of model?.restraints || []) {
+    if (r?.id) index.set(String(r.id), r);
+    const key = `${r?.node}:${r?.family}:${r?.sourceNoteName || 'N/A'}`;
+    if (!index.has(key)) index.set(key, r);
+  }
+  return index;
 }
 
 function positiveNumber(value, fallback) {

@@ -1,32 +1,52 @@
 import { parseInputXml } from './parser.js?v=bust-cache-4';
-import { isUxmlDocument, parseUxmlText, unwrapUxmlDocument } from './uxml-parser.js?v=bust-cache-4';
+import { looksLikeNativeUxmlXml, stripLeadingBom } from './uxml-native-xml.js?v=bust-cache-7-uxml';
+import { isUxmlDocument, parseUxmlText, unwrapUxmlDocument } from './uxml-parser.js?v=bust-cache-7-uxml';
 import {
   looksLikeStagedJsonSource,
   parseStagedJsonSourceContract
 } from './stagedjson-source-contract.js?v=bust-cache-4';
 
 export function detectSourceType(text, filename = '') {
-  const name = String(filename || '').toLowerCase();
-  const body = String(text || '').trim();
-  if (!body) return { kind: 'unknown', label: 'Unknown' };
-
-  if (name.endsWith('.uxml') || name.endsWith('.uxml.json')) {
-    return { kind: 'uxml', label: 'UXML' };
-  }
+  const name = String(filename || '').trim().toLowerCase();
+  const body = stripLeadingBom(text).trim();
+  if (!body) return { kind: 'unknown', label: 'Unknown', transport: 'none' };
 
   if (body.startsWith('{') || body.startsWith('[')) {
     try {
       const json = JSON.parse(body);
-      if (isUxmlDocument(unwrapUxmlDocument(json))) return { kind: 'uxml', label: 'UXML' };
-      if (looksLikeStagedJsonSource(json)) return { kind: 'stagedjson', label: 'stagedJson' };
-      return { kind: 'json', label: 'JSON' };
+      const isExplicitStagedSchema = Boolean(
+        json && typeof json === 'object' && /^inputxml-managed-stage\//i.test(String(json.schema || ''))
+      );
+      const uxmlDoc = unwrapUxmlDocument(json);
+      if (!isExplicitStagedSchema && isUxmlDocument(uxmlDoc)) {
+        return { kind: 'uxml', label: 'UXML', transport: 'json' };
+      }
+      if (looksLikeStagedJsonSource(json)) {
+        return { kind: 'stagedjson', label: 'stagedJson', transport: 'json' };
+      }
+      return { kind: 'json', label: 'JSON', transport: 'json' };
     } catch {
-      return { kind: 'json-invalid', label: 'Invalid JSON' };
+      return { kind: 'json-invalid', label: 'Invalid JSON', transport: 'json' };
     }
   }
 
-  if (/^<\?xml|<\w+/i.test(body)) return { kind: 'inputxml', label: 'InputXML' };
-  return { kind: 'unknown', label: 'Unknown' };
+  if (body.startsWith('<')) {
+    if (looksLikeNativeUxmlXml(body)) {
+      return { kind: 'uxml', label: 'UXML', transport: 'xml' };
+    }
+    const headerSlice = body.slice(0, 8192);
+    if (/(?:^|[\s>])<UXML(?:\s|>|\/>|$)/.test(headerSlice)) {
+      return { kind: 'uxml', label: 'UXML', transport: 'xml' };
+    }
+    if (name.endsWith('.uxml') && !/<PIPINGELEMENT\b/i.test(headerSlice)) {
+      return { kind: 'uxml', label: 'UXML', transport: 'xml' };
+    }
+    if (/^<(?:\?xml\b|!|\w+)/i.test(body)) {
+      return { kind: 'inputxml', label: 'InputXML', transport: 'xml' };
+    }
+  }
+
+  return { kind: 'unknown', label: 'Unknown', transport: 'text' };
 }
 
 export function parseMarkupSource(text, options = {}) {
@@ -37,7 +57,7 @@ export function parseMarkupSource(text, options = {}) {
     return model;
   }
   if (detected.kind === 'uxml') {
-    const model = parseUxmlText(text, options);
+    const model = parseUxmlText(text, { ...options, sourceTransport: detected.transport });
     model.detectedSource = detected;
     normalizeUxmlModelForExistingExporters(model);
     return model;
@@ -48,7 +68,10 @@ export function parseMarkupSource(text, options = {}) {
     model.detectedSource = detected;
     return model;
   }
-  throw new Error(`Unsupported model source: ${detected.label}. Choose InputXML, UXML, or stagedJson.`);
+  if (detected.kind === 'json-invalid') {
+    throw new Error('Malformed JSON input: unable to parse model file.');
+  }
+  throw new Error(`Unsupported model source: ${detected.label}. Choose UXML or StagedJSON.`);
 }
 
 function normalizeUxmlModelForExistingExporters(model) {

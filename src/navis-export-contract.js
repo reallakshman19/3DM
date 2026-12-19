@@ -183,6 +183,22 @@ function validatePrimitive(primitive, path, report, primitiveNames) {
     validatePositiveArray(primitive.top, 2, `${path}.top`, report);
     validateFiniteArray(primitive.offset, 2, `${path}.offset`, report);
     validatePositive(primitive.height, `${path}.height`, report);
+  } else if (primitive.kind === 'snout') {
+    const rb = Number(primitive.radiusBottom);
+    const rt = Number(primitive.radiusTop);
+    if (!Number.isFinite(rb) || rb < 0) addError(report, `${path}.radiusBottom`, 'expected non-negative finite number');
+    if (!Number.isFinite(rt) || rt < 0) addError(report, `${path}.radiusTop`, 'expected non-negative finite number');
+    if ((Number.isFinite(rb) ? rb : 0) <= 0 && (Number.isFinite(rt) ? rt : 0) <= 0) {
+      addError(report, path, 'snout requires at least one positive radius');
+      report.rvm.allDimensionsPositive = false;
+    }
+    validatePositive(primitive.height, `${path}.height`, report);
+    if (primitive.offsetX !== undefined && !Number.isFinite(Number(primitive.offsetX))) {
+      addError(report, `${path}.offsetX`, 'expected finite number');
+    }
+    if (primitive.offsetY !== undefined && !Number.isFinite(Number(primitive.offsetY))) {
+      addError(report, `${path}.offsetY`, 'expected finite number');
+    }
   }
 }
 

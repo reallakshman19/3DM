@@ -13,7 +13,7 @@ import { writeRvm } from './rvm-writer.js?v=bust-cache-4';
 import { evaluateRvmCode4ElbowEmissionCandidate } from './rvm-code4-elbow-emission-candidate-policy.js?v=bust-cache-4';
 import { assertManagedStageRvmAuditGate } from './managed-stage-rvm-audit-gate.js?v=bust-cache-4';
 import { assertManagedStageTopologyProofGate } from './managed-stage-topology-audit-gate.js?v=bust-cache-4';
-import { buildManagedStageRvmExportModel } from './managed-stage-rvm-export-model.js?v=bust-cache-6-source-root';
+import { buildManagedStageRvmExportModel } from './managed-stage-rvm-export-model.js?v=bust-cache-7-uxml';
 import { parseManagedStageProfile } from './managed-stage-profile-parser.js?v=bust-cache-4';
 import { parseStagedJsonSourceContract } from './stagedjson-source-contract.js?v=bust-cache-4';
 import { auditManagedStageTopology } from './managed-stage-topology-audit.js?v=bust-cache-4';
@@ -24,7 +24,7 @@ import {
 import {
   assertManagedStageRvmStitchManifest,
   buildManagedStageRvmStitchManifest
-} from './managed-stage-rvm-stitch-manifest.js?v=bust-cache-4';
+} from './managed-stage-rvm-stitch-manifest.js?v=bust-cache-7-uxml';
 import { applyRvmPostAxisTransform } from './rvm-post-axis-transform.js?v=bust-cache-4';
 
 export const MANAGED_STAGE_CODE4_RVM_OPTIONS = Object.freeze({
@@ -122,6 +122,9 @@ export function convertManagedStageJsonToRvmAtt(sourceText, options = {}) {
     componentPrimitiveSymbolExportAudit,
     primitiveHistogram: primitivePayloadContract.codeCounts,
     primitiveBodyLengths: primitivePayloads.map((primitive) => ({ code: primitive.code, bodyLength: primitive.bodyLength })),
+    supportScale: previewExportModel.audit?.supportScale ?? 1,
+    overlayIsonote: previewExportModel.audit?.overlayIsonote === true,
+    isonoteBoardCount: previewExportModel.audit?.isonoteBoardCount || 0,
     rvmPrimitivePayloadSemanticsAudit: primitivePayloadSemanticsAudit,
     rvmGeometryAudit,
     rvmCode4ElbowAudit,

@@ -97,7 +97,7 @@ async function ensureManagedStageJsonApi() {
   if (typeof window.__3D_MARKUP_MANAGED_STAGE_JSON_UI__?.loadText === 'function') {
     return window.__3D_MARKUP_MANAGED_STAGE_JSON_UI__;
   }
-  const module = await import('./managed-stage-json-ui-controller.js?v=bust-cache-4');
+  const module = await import('./managed-stage-json-ui-controller.js?v=bust-cache-7-uxml');
   if (typeof module.installManagedStageJsonUi === 'function') return module.installManagedStageJsonUi();
   return window.__3D_MARKUP_MANAGED_STAGE_JSON_UI__;
 }

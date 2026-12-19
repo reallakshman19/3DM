@@ -168,6 +168,8 @@ export function buildSupportMarkerGlbObject(support, inputOptions) {
 
 export function buildSupportMarkerRvmNode(support, inputOptions) {
   const options = inputOptions && typeof inputOptions === 'object' ? inputOptions : {};
+  const rawScale = Number(options.supportScale ?? support?.supportScale);
+  const sScale = Number.isFinite(rawScale) && rawScale > 0 ? Math.min(10, Math.max(0.1, rawScale)) : 1;
   const markerId = support?.supportMarkerId || buildSupportMarkerId(support);
   // Exported CNTB/ATT/primitive NAMES use a neutralized form so 3D RVM viewers do not hide the
   // supports via their INPUTXML-<n>-<FAMILY> filter; the SUPPORT_MARKER_ID attribute keeps markerId.
@@ -184,8 +186,8 @@ export function buildSupportMarkerRvmNode(support, inputOptions) {
   const isVertical = pipeAxis.includes('Z');
   const pinDirection = isVertical ? [1, 0, 0] : [0, 0, 1];
   
-  const tipOffset = odMm * 0.5 * 2;
-  const sphereOffset = odMm * 0.75 * 2;
+  const tipOffset = odMm * 0.5 * 2 * sScale;
+  const sphereOffset = odMm * 0.75 * 2 * sScale;
   
   const sphereCenter = [
     center[0] + pinDirection[0] * sphereOffset,
@@ -199,8 +201,8 @@ export function buildSupportMarkerRvmNode(support, inputOptions) {
     center[2] + pinDirection[2] * tipOffset
   ];
   
-  const sphereDiameter = Math.max(odMm * 0.1, 4) * 2 * 2;
-  const rodRadius = Math.max(odMm * 0.04, 2) * 2;
+  const sphereDiameter = Math.max(odMm * 0.1, 4) * 2 * 2 * sScale;
+  const rodRadius = Math.max(odMm * 0.04, 2) * 2 * sScale;
 
   const primitives = [
     {
@@ -229,15 +231,19 @@ export function buildSupportMarkerRvmNode(support, inputOptions) {
     center,
     odMm,
     material,
-    support
+    support,
+    supportScale: sScale
   }));
+
+  const attrs = buildSupportMarkerRvmAttributes(support, markerId);
+  if (sScale !== 1) attrs.SUPPORT_SCALE = String(sScale);
 
   return {
     name: displayName,
     reviewName: displayName,
     material,
     position: center,
-    attributes: buildSupportMarkerRvmAttributes(support, markerId),
+    attributes: attrs,
     primitives,
     children: []
   };
@@ -254,8 +260,9 @@ export function buildSupportMarkerRvmNode(support, inputOptions) {
  *   SPRING    -> five stacked coil cylinders (unchanged)
  *   fallback  -> a small upright warning plate
  */
-export function supportSymbolRvmPrimitives({ family, displayName, markerId, center, odMm, material, support }) {
+export function supportSymbolRvmPrimitives({ family, displayName, markerId, center, odMm, material, support, supportScale = 1 }) {
   const out = [];
+  const sScale = Math.min(10, Math.max(0.1, finiteNumber(supportScale ?? support?.supportScale, 1)));
   const R = odMm * 0.5;
   const gap = Math.max(finiteNumber(support?.gapMm, 0), 0);
   const pipeAxisToken = normalizeSupportAxisToken(support?.pipeAxis || '') || '+X';
@@ -264,8 +271,8 @@ export function supportSymbolRvmPrimitives({ family, displayName, markerId, cent
   
   let idx = 0;
   
-  const arrowLen = clamp(odMm * 0.8, 60, 240);
-  const arrowR = clamp(odMm * 0.05, 3, 12);
+  const arrowLen = clamp(odMm * 0.8, 60, 240) * sScale;
+  const arrowR = clamp(odMm * 0.05, 3, 12) * sScale;
   
   const arrow = (dir, tipPos, role) => {
     const d = normalize(dir);
@@ -357,9 +364,9 @@ export function supportSymbolRvmPrimitives({ family, displayName, markerId, cent
     case 'SPRING_CAN':
     case 'SPRING':
     case 'SPRING_HANGER': {
-      const springLen = clamp(odMm * 1.5, 60, 240);
+      const springLen = clamp(odMm * 1.5, 60, 240) * sScale;
       const coilsCenter = add(center, scale(up, -(R + gap + springLen / 2)));
-      out.push(...springRvmPrimitives(displayName, coilsCenter, springLen, arrowR * 2, material, support));
+      out.push(...springRvmPrimitives(displayName, coilsCenter, springLen, arrowR * 2, material, support, sScale));
       if (family === 'SPRING_HANGER') {
         arrow(up, add(center, scale(up, -(R + gap))), 'hanger-arrow-up');
       }
@@ -396,8 +403,8 @@ export function supportSymbolRvmPrimitives({ family, displayName, markerId, cent
         
         if (!isSigned) {
           if (support) support.popupRequired = true;
-          const t = clamp(odMm * 0.08, 6, 16);
-          const face = clamp(odMm * 0.95, 60, 240);
+          const t = clamp(odMm * 0.08, 6, 16) * sScale;
+          const face = clamp(odMm * 0.95, 60, 240) * sScale;
           idx += 1;
           out.push({
             kind: 'box',
@@ -423,8 +430,8 @@ export function supportSymbolRvmPrimitives({ family, displayName, markerId, cent
         break;
       }
 
-      const t = clamp(odMm * 0.08, 6, 16);
-      const face = clamp(odMm * 0.95, 60, 240);
+      const t = clamp(odMm * 0.08, 6, 16) * sScale;
+      const face = clamp(odMm * 0.95, 60, 240) * sScale;
       idx += 1;
       out.push({
         kind: 'box',
@@ -545,7 +552,7 @@ function coneLikeRvmPrimitives(markerId, center, side, index, lengthMm, radiusMm
   ];
 }
 
-function springRvmPrimitives(markerId, center, lengthMm, radiusMm, material, support) {
+function springRvmPrimitives(markerId, center, lengthMm, radiusMm, material, support, sScale = 1) {
   const count = 5;
   const spacing = lengthMm / count;
   const primitives = [];
@@ -555,7 +562,7 @@ function springRvmPrimitives(markerId, center, lengthMm, radiusMm, material, sup
       name: `${markerId}/RVM_SPRING_CAN_${index + 1}`,
       start: add(center, [-lengthMm * 0.18, y, 0]),
       end: add(center, [lengthMm * 0.18, y, 0]),
-      radius: clamp(radiusMm * 0.5, SUPPORT_MARKER_PRIMITIVE_CAPS.minBarRadiusMm, SUPPORT_MARKER_PRIMITIVE_CAPS.maxBarRadiusMm),
+      radius: clamp(radiusMm * 0.5, SUPPORT_MARKER_PRIMITIVE_CAPS.minBarRadiusMm, SUPPORT_MARKER_PRIMITIVE_CAPS.maxBarRadiusMm * Math.max(1, sScale)),
       material,
       extra: {
         sourceIntent: 'spring-like-support-marker',

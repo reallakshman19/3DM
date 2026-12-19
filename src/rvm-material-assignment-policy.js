@@ -12,7 +12,8 @@ export const RVM_STABLE_MATERIAL_IDS = Object.freeze({
   LINE_STOP: 19,
   HOLDDOWN: 22,
   SPRING: 31,
-  WARNING: 11
+  WARNING: 11,
+  ISONOTE_TEXT: 29
 });
 
 /**
@@ -107,6 +108,10 @@ export function classifyRvmNodeMaterial(node = {}) {
 
   if (type === 'NODE' || type === 'ISONOTE_NAME_PLATE') {
     return materialClassification(nodeName, type, RVM_STABLE_MATERIAL_IDS.WARNING);
+  }
+
+  if (type === 'ISONOTE_TEXT') {
+    return materialClassification(nodeName, 'ISONOTE_TEXT', RVM_STABLE_MATERIAL_IDS.ISONOTE_TEXT);
   }
 
   return materialClassification(nodeName, 'WARNING_FALLBACK', RVM_STABLE_MATERIAL_IDS.WARNING);

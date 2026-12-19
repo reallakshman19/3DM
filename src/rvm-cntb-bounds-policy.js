@@ -1,4 +1,4 @@
-import { buildRvmAxisBasis } from './rvm-axis-basis-policy.js?v=bust-cache-4';
+import { buildRvmAxisBasis, normalizeRvmAxisBasis } from './rvm-axis-basis-policy.js?v=bust-cache-4';
 import { normalizeRvmMaterialId, rvmMaterialIdForNode } from './rvm-material-layer-contract.js?v=bust-cache-4';
 import {
   RVM_CNTB_COORDINATE_LAYOUT,
@@ -168,7 +168,9 @@ function primitiveWorldBbox(primitive, path) {
   if (!primitive || typeof primitive !== 'object') throw new Error(`Invalid RVM primitive at ${path}`);
   const center = vector3(primitive.center, `${path}.center`);
   const direction = primitive.kind === 'sphere' && primitive.direction === undefined ? [0, 0, 1] : primitive.direction;
-  const basis = buildRvmAxisBasis(direction || [0, 0, 1]);
+  const basis = primitive.basis
+    ? normalizeRvmAxisBasis(primitive.basis)
+    : buildRvmAxisBasis(direction || [0, 0, 1]);
   const local = primitiveLocalBbox(primitive, path);
   const corners = bboxCorners(local).map(([x, y, z]) => [
     center[0] + basis.x[0] * x + basis.y[0] * y + basis.z[0] * z,
@@ -195,6 +197,17 @@ function primitiveLocalBbox(primitive, path) {
     const radiusX = Math.max(bottom[0], top[0]) / 2 + Math.abs(offset[0]) / 2;
     const radiusY = Math.max(bottom[1], top[1]) / 2 + Math.abs(offset[1]) / 2;
     const half = positiveNumber(primitive.height, `${path}.height`) / 2;
+    return [-radiusX, -radiusY, -half, radiusX, radiusY, half];
+  }
+  if (primitive.kind === 'snout') {
+    const rBottom = nonNegativeNumber(primitive.radiusBottom, `${path}.radiusBottom`);
+    const rTop = nonNegativeNumber(primitive.radiusTop, `${path}.radiusTop`);
+    if (!(rBottom > 0 || rTop > 0)) throw new Error(`${path} snout requires positive radiusBottom or radiusTop`);
+    const offsetX = Number.isFinite(Number(primitive.offsetX)) ? Number(primitive.offsetX) : 0;
+    const offsetY = Number.isFinite(Number(primitive.offsetY)) ? Number(primitive.offsetY) : 0;
+    const half = positiveNumber(primitive.height, `${path}.height`) / 2;
+    const radiusX = Math.max(rBottom, rTop + Math.abs(offsetX));
+    const radiusY = Math.max(rBottom, rTop + Math.abs(offsetY));
     return [-radiusX, -radiusY, -half, radiusX, radiusY, half];
   }
   if (primitive.kind === 'sphere') {
@@ -332,6 +345,12 @@ function positiveArray(value, length, context) {
 function positiveNumber(value, context) {
   const parsed = Number(value);
   if (!Number.isFinite(parsed) || parsed <= 0) throw new Error(`${context} must be a positive finite number`);
+  return parsed;
+}
+
+function nonNegativeNumber(value, context) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0) throw new Error(`${context} must be a non-negative finite number`);
   return parsed;
 }
 

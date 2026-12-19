@@ -47,7 +47,7 @@ const BUTTON_ICON_MAP = {
   viewIsoBtn: 'cube', viewTopBtn: 'top', viewFrontBtn: 'front', viewSideBtn: 'side', resetCameraBtn: 'fit', fitSelectionBtn: 'fitSel',
   gridToggleBtn: 'grid', clearSelectionBtn: 'eraser', previewGlbBtn: 'cube', previewRvmBtn: 'file3d',
   downloadGlbBtn: 'download', downloadRvmBtn: 'download', downloadAttBtn: 'download', downloadAuditBtn: 'qa',
-  loadSampleBtn: 'folder', clearBtn: 'folderX', convertBtn: 'refresh', viewRulesBtn: 'rules',
+  loadSampleBtn: 'folder', loadUxmlSampleBtn: 'xml', clearBtn: 'folderX', convertBtn: 'refresh', viewRulesBtn: 'rules',
   toggleInputBtn: 'input', togglePropsBtn: 'props', legendToggleBtn: 'legend', helpToggleBtn: 'help', treeToggleBtn: 'tree'
 };
 

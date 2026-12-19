@@ -1,14 +1,14 @@
-import { parseMarkupSource } from './source-parser.js?v=bust-cache-4';
-import { buildRvmExportModel } from './export-model.js?v=bust-cache-4';
+import { parseMarkupSource } from './source-parser.js?v=bust-cache-7-uxml';
+import { buildRvmExportModel } from './export-model.js?v=bust-cache-7-uxml';
 import { applyRvmCatalogueExportParity } from './rvm-catalogue-export-wiring.js?v=bust-cache-4';
-import { applySupportRestraintCatalogueExportParity } from './rvm-support-restraint-export-wiring.js?v=bust-cache-4';
+import { applySupportRestraintCatalogueExportParity } from './rvm-support-restraint-export-wiring.js?v=bust-cache-7-uxml';
 import { normalizeNavisExportModelNames } from './navis-safe-export-model.js?v=bust-cache-4';
-import { applyReviewStyleNodeNames } from './rvm-review-node-names.js?v=bust-cache-4';
+import { applyReviewStyleNodeNames } from './rvm-review-node-names.js?v=bust-cache-7-uxml';
 import { assertNavisExportModel } from './navis-export-contract.js?v=bust-cache-4';
-import { assertRvmMaterialAssignmentPolicy } from './rvm-material-assignment-policy.js?v=bust-cache-4';
+import { assertRvmMaterialAssignmentPolicy } from './rvm-material-assignment-policy.js?v=bust-cache-7-uxml';
 import { assertRvmMaterialLayerContract } from './rvm-material-layer-contract.js?v=bust-cache-4';
 import { assertRvmMaterialTableContract } from './rvm-material-table-contract.js?v=bust-cache-4';
-import { assertRvmCntbBoundsPolicy } from './rvm-cntb-bounds-policy.js?v=bust-cache-4';
+import { assertRvmCntbBoundsPolicy } from './rvm-cntb-bounds-policy.js?v=bust-cache-7-uxml';
 import { assertRvmChunkHierarchy } from './rvm-chunk-hierarchy-validator.js?v=bust-cache-4';
 import { assertRvmExportModelPreflight } from './rvm-export-model-preflight.js?v=bust-cache-4';
 import { writeRvm } from './rvm-writer.js?v=bust-cache-4';
@@ -22,12 +22,16 @@ import { scanRvmPrimitivePayloads } from './rvm-primitive-payload-decoder.js?v=b
  * Output: binary RVM ArrayBuffer, ATT text, audit summary, parsed model, and export tree.
  */
 export function convertInputXmlToRvmAtt(sourceText, options) {
-  const model = parseMarkupSource(sourceText, options || {});
-  const baseExportModel = buildRvmExportModel(model, options || {});
-  const catalogueExportModel = applyRvmCatalogueExportParity(baseExportModel, model, options || {});
-  const supportCatalogueExportModel = applySupportRestraintCatalogueExportParity(catalogueExportModel, model, options || {});
+  const opts = options || {};
+  const model = parseMarkupSource(sourceText, opts);
+  if (model.sourceKind === 'UXML' && !(model.elements || []).length) {
+    throw new Error('UXML model contains no exportable physical piping components.');
+  }
+  const baseExportModel = buildRvmExportModel(model, opts);
+  const catalogueExportModel = applyRvmCatalogueExportParity(baseExportModel, model, opts);
+  const supportCatalogueExportModel = applySupportRestraintCatalogueExportParity(catalogueExportModel, model, opts);
   const safeExportModel = normalizeNavisExportModelNames(supportCatalogueExportModel);
-  const exportModel = applyReviewStyleNodeNames(safeExportModel, options || {});
+  const exportModel = applyReviewStyleNodeNames(safeExportModel, opts);
   const navisContract = assertNavisExportModel(exportModel, {
     sourceKind: model.sourceKind || 'InputXML'
   });
@@ -50,6 +54,7 @@ export function convertInputXmlToRvmAtt(sourceText, options) {
       sourceKind: model.sourceKind || 'InputXML',
       sourceSchemaVersion: model.sourceSchemaVersion || '',
       diagnostics: model.diagnostics || [],
+      ...(model.sourceKind === 'UXML' && model.uxmlAudit ? { uxml: model.uxmlAudit } : {}),
       navisContract,
       rvmMaterialAssignmentPolicy,
       rvmMaterialLayerContract,
@@ -62,12 +67,21 @@ export function convertInputXmlToRvmAtt(sourceText, options) {
       attBytes: new TextEncoder().encode(att).byteLength,
       navisworks: {
         sameBaseNameRequired: true,
-        recommendedBaseName: 'inputxml_converted',
+        recommendedBaseName: recommendedBaseName(opts.filename, model.sourceKind),
         contractSchema: navisContract.schema,
         targetViewer: navisContract.targetViewer
       }
     }
   };
+}
+
+function recommendedBaseName(filename, sourceKind) {
+  const raw = String(filename || '').trim().split(/[\\/]/).pop() || '';
+  if (raw) {
+    const stripped = raw.replace(/\.(uxml\.json|uxml|stagedjson|jscon|json|xml)$/i, '');
+    if (stripped) return stripped;
+  }
+  return sourceKind === 'UXML' ? 'uxml_converted' : 'inputxml_converted';
 }
 
 function assertGeneratedRvmPayloadCompatibility(primitives) {
