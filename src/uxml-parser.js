@@ -1,4 +1,4 @@
-import { parseNativeUxmlXml, stripLeadingBom } from './uxml-native-xml.js?v=bust-cache-4';
+import { parseNativeUxmlXml, stripLeadingBom } from './uxml-native-xml.js?v=bust-cache-7-uxml';
 
 const DEFAULT_UNITS = Object.freeze({ coordinates: 'MM', bore: 'MM', length: 'MM' });
 

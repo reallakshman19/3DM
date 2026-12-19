@@ -1,7 +1,7 @@
 import {
   buildSupportRestraintPrimitiveRecords,
   assertSupportRestraintWriterSafePrimitives
-} from './support-restraint-primitive-adapter.js?v=bust-cache-4';
+} from './support-restraint-primitive-adapter.js?v=bust-cache-7-uxml';
 import { resolveSupportRestraintVisualSpec } from './support-restraint-visual-catalog.js?v=bust-cache-4';
 
 /**

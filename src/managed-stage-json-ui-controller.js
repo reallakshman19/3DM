@@ -534,10 +534,10 @@ function handleLoadFailure(error, sourceName, seq, prior) {
 function getManagedStageRuntimeModules() {
   if (!managedStageRuntimeModulesPromise) {
     managedStageRuntimeModulesPromise = Promise.all([
-      import('./managed-stage-rvm-converter.js?v=bust-cache-6-source-root'),
+      import('./managed-stage-rvm-converter.js?v=bust-cache-7-uxml'),
       import('./managed-stage-preview-scene-explicit-bend.js?v=bust-cache-4'),
-      import('./support-marker-primitive-policy.js?v=bust-cache-4'),
-      import('./rvm-preview.js?v=bust-cache-4')
+      import('./support-marker-primitive-policy.js?v=bust-cache-7-uxml'),
+      import('./rvm-preview.js?v=bust-cache-7-uxml')
     ]).then(([converter, preview, markerPolicy, rvmPreview]) => ({
       convertManagedStageJsonToRvmAtt: converter.convertManagedStageJsonToRvmAtt,
       createManagedStagePreviewScene: preview.createManagedStagePreviewScene,
@@ -551,9 +551,9 @@ function getManagedStageRuntimeModules() {
 function getUxmlRuntimeModules() {
   if (!uxmlRuntimeModulesPromise) {
     uxmlRuntimeModulesPromise = Promise.all([
-      import('./source-parser.js?v=bust-cache-4'),
-      import('./rvm-converter.js?v=bust-cache-4'),
-      import('./rvm-preview.js?v=bust-cache-4')
+      import('./source-parser.js?v=bust-cache-7-uxml'),
+      import('./rvm-converter.js?v=bust-cache-7-uxml'),
+      import('./rvm-preview.js?v=bust-cache-7-uxml')
     ]).then(([sourceParser, rvmConverter, rvmPreview]) => ({
       detectSourceType: sourceParser.detectSourceType,
       convertInputXmlToRvmAtt: rvmConverter.convertInputXmlToRvmAtt,

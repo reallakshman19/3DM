@@ -1,6 +1,6 @@
 import { parseIsonoteExpectedRecords } from './parser.js?v=bust-cache-4';
-import { buildUxmlIsonoteMap } from './uxml-parser.js?v=bust-cache-4';
-import { buildIsonoteSignageGeometry } from './rvm-vector-text.js?v=bust-cache-4';
+import { buildUxmlIsonoteMap } from './uxml-parser.js?v=bust-cache-7-uxml';
+import { buildIsonoteSignageGeometry } from './rvm-vector-text.js?v=bust-cache-7-uxml';
 import {
   SUPPORT_MARKER_PRIMITIVE_POLICY_SCHEMA,
   buildSupportMarkerRvmNode

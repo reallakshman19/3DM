@@ -36,7 +36,7 @@ import {
   SUPPORT_MARKER_PRIMITIVE_POLICY_SCHEMA,
   buildSupportMarkerRvmNode
 } from './support-marker-primitive-policy.js?v=bust-cache-4';
-import { buildIsonoteSignageGeometry } from './rvm-vector-text.js?v=bust-cache-4';
+import { buildIsonoteSignageGeometry } from './rvm-vector-text.js?v=bust-cache-7-uxml';
 
 export function buildManagedStageRvmExportModel(profile, options = {}) {
   const processingConfig = resolveManagedStageJsonProcessingConfig(profile, options);

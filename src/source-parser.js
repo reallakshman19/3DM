@@ -1,6 +1,6 @@
 import { parseInputXml } from './parser.js?v=bust-cache-4';
-import { looksLikeNativeUxmlXml, stripLeadingBom } from './uxml-native-xml.js?v=bust-cache-4';
-import { isUxmlDocument, parseUxmlText, unwrapUxmlDocument } from './uxml-parser.js?v=bust-cache-4';
+import { looksLikeNativeUxmlXml, stripLeadingBom } from './uxml-native-xml.js?v=bust-cache-7-uxml';
+import { isUxmlDocument, parseUxmlText, unwrapUxmlDocument } from './uxml-parser.js?v=bust-cache-7-uxml';
 import {
   looksLikeStagedJsonSource,
   parseStagedJsonSourceContract
