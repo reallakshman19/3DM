@@ -300,12 +300,13 @@ export function parseIsonoteExpectedRecords(model, options = {}) {
       }
     }
   }
-  return records;
+  // The same note must give the same id every time: the ATT carries it, and so do saved overrides.
+  return records.map((record, index) => ({ ...record, id: `ISONOTE_${record.node}_${record.family}_${index + 1}` }));
 }
 
 function baseRec(node, note, family, axis, loadText, gapMm) {
   return {
-    id: `ISONOTE_${node}_${family}_${Math.random().toString(36).slice(2, 8)}`,
+    id: '',
     source: 'ISONOTE',
     sourceMode: 'EXPECTED_RESTRAINT',
     node: String(Number(node)),

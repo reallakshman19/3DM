@@ -66,6 +66,14 @@ const heads = (result) => result.exportModel.root.children.find((c) => c.attribu
   assert.equal(convert(xml('', ''), { sourceUp: '+Z' }).audit.inputXml.verticalAxis, '+Z');
 }
 
+// Converting the same file twice gives the same files.
+{
+  const once = () => convert(xml(Y_UP, restraint(7)), { supportMode: 'compare', isonoteText: 'NODE,ISONOTE\n20,"REST (10kN), GUIDE"' });
+  const first = once();
+  assert.match(first.att, /ISONOTE_20_REST_1/);
+  assert.equal(once().att, first.att);
+}
+
 assert.throws(() => convert('<PSI116><BRANCH/></PSI116>'), { code: 'INPUTXML_NO_PIPING' });
 assert.throws(() => convert('<CAESARII><PIPINGMODEL></CAESARII>'), /Invalid XML/);
 
