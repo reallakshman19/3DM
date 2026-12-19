@@ -103,8 +103,8 @@ assert.equal(assertGeometryResolutionAudit(geometryAudit, {
   itemFrameCount: 19,
   resolvedStraightPipeCount: 19,
   supportPlacementCount: 12,
-  blockedUnresolvedComponentCount: 21,
-  unresolvedGeometryCount: 21
+  blockedUnresolvedComponentCount: 6,
+  unresolvedGeometryCount: 6
 }).ok, true);
 
 const primitiveModel = compileResolvedGeometryToPrimitives(resolvedGeometry, geometryAudit);
@@ -116,16 +116,16 @@ assert.equal(assertPrimitiveCompilationAudit(primitiveAudit, {
   navisTransformApplied: false,
   writerCallCount: 0,
   exportDecisionCount: 0,
-  primitiveCount: 19,
-  cylinderPrimitiveCount: 19,
+  primitiveCount: 34,
+  cylinderPrimitiveCount: 26,
   torusPrimitiveCount: 0,
   boxPrimitiveCount: 0,
   spherePrimitiveCount: 0,
   pyramidPrimitiveCount: 0,
   supportPrimitiveCount: 0,
   deferredSupportPrimitiveCount: 12,
-  blockedUnresolvedGeometryCount: 21,
-  blockedPrimitiveCount: 21,
+  blockedUnresolvedGeometryCount: 6,
+  blockedPrimitiveCount: 6,
   missingDimensionCount: 0
 }).ok, true);
 
@@ -141,14 +141,14 @@ assert.equal(assertExportModelCompilationAudit(exportAudit, {
   binaryPayloadCount: 0,
   textPayloadCount: 0,
   glbPayloadCount: 0,
-  rvmPrimitivePlanCount: 19,
-  rvmCylinderPlanCount: 19,
+  rvmPrimitivePlanCount: 26,
+  rvmCylinderPlanCount: 26,
   rvmTorusPlanCount: 0,
   rvmBoxPlanCount: 0,
   rvmSpherePlanCount: 0,
   rvmPyramidPlanCount: 0,
-  glbVisualPlanCount: 19,
-  blockedUnresolvedExportCount: 21,
+  glbVisualPlanCount: 26,
+  blockedUnresolvedExportCount: 6,
   deferredSupportExportCount: 12
 }).ok, true);
 
@@ -164,16 +164,16 @@ assert.equal(assertWriterAdapterAudit(writerAdapterAudit, {
   glbPayloadCount: 0,
   downloadSideEffectCount: 0,
   runtimeMutationCount: 0,
-  rvmPlannedChunkCount: 19,
-  rvmPlannedPrimChunkCount: 19,
-  rvmPlannedCylinderCount: 19,
+  rvmPlannedChunkCount: 26,
+  rvmPlannedPrimChunkCount: 26,
+  rvmPlannedCylinderCount: 26,
   rvmPlannedTorusCount: 0,
   rvmPlannedBoxCount: 0,
   rvmPlannedSphereCount: 0,
   rvmPlannedPyramidCount: 0,
-  attPlannedRecordCount: 19,
-  glbPlannedVisualCount: 19,
-  blockedUnresolvedWriterCount: 21,
+  attPlannedRecordCount: 34,
+  glbPlannedVisualCount: 26,
+  blockedUnresolvedWriterCount: 6,
   deferredSupportWriterCount: 12
 }).ok, true);
 
@@ -192,14 +192,14 @@ assert.equal(assertTestArtifactAdapterAudit(testArtifactAudit, {
   glbArtifactGenerated: false,
   glbArtifactBlocked: true,
   sourceTraceCount: 52,
-  tracedStraightPipeCount: 19,
-  tracedBlockedFlangeCount: 8,
+  tracedStraightPipeCount: 26,
+  tracedBlockedFlangeCount: 0,
   tracedBlockedValveCount: 6,
-  tracedBlockedBendCount: 7,
+  tracedBlockedBendCount: 0,
   tracedDeferredSupportCount: 12,
-  blockedFlangeCount: 8,
+  blockedFlangeCount: 0,
   blockedValveCount: 6,
-  blockedBendCount: 7,
+  blockedBendCount: 0,
   deferredSupportWriterCount: 12,
   runtimeTouched: false,
   browserTouched: false,
@@ -217,11 +217,11 @@ assert.equal(assertDiagnosticCanvasPreviewAudit(previewAudit, {
   ok: true,
   hardErrorCount: 0,
   previewItemCount: 52,
-  straightPipeWriterPlanPreviewCount: 19,
-  blockedComponentPreviewCount: 21,
+  straightPipeWriterPlanPreviewCount: 26,
+  blockedComponentPreviewCount: 14,
   blockedFlangePreviewCount: 8,
   blockedValvePreviewCount: 6,
-  blockedBendPreviewCount: 7,
+  blockedBendPreviewCount: 0,
   deferredSupportPreviewCount: 12,
   artifactStatusBannerCount: 1,
   sourceTraceCount: 52,
@@ -239,10 +239,10 @@ assert.equal(assertDiagnosticCanvasPreviewAudit(previewAudit, {
   cacheKeyMutationCount: 0
 }).ok, true);
 
-assert.equal(previewModel.previewItems.filter((item) => item.diagnosticKind === 'straightPipeWriterPlan').length, 19, '19 straight pipe diagnostics');
+assert.equal(previewModel.previewItems.filter((item) => item.diagnosticKind === 'straightPipeWriterPlan').length, 26, '19 pipes and 7 bend chords');
 assert.equal(previewModel.previewItems.filter((item) => item.diagnosticKind === 'blockedComponent' && item.family === 'flange').length, 8, '8 blocked flange diagnostics');
 assert.equal(previewModel.previewItems.filter((item) => item.diagnosticKind === 'blockedComponent' && item.family === 'valve').length, 6, '6 blocked valve diagnostics');
-assert.equal(previewModel.previewItems.filter((item) => item.diagnosticKind === 'blockedComponent' && item.family === 'elbow').length, 7, '7 blocked bend diagnostics');
+assert.equal(previewModel.previewItems.filter((item) => item.diagnosticKind === 'blockedComponent' && item.family === 'elbow').length, 0, 'no blocked bends');
 assert.equal(previewModel.previewItems.filter((item) => item.diagnosticKind === 'deferredSupport' && item.family === 'support').length, 12, '12 deferred support diagnostics');
 assert.equal(previewModel.artifactStatusBanner.rvm.blocked, true, 'RVM banner blocked');
 assert.equal(previewModel.artifactStatusBanner.att.blocked, true, 'ATT banner blocked');
@@ -259,7 +259,7 @@ for (const item of previewModel.previewItems) {
 }
 assert.equal(previewModel.previewItems.some((item) => item.diagnosticKind === 'blockedComponent' && Object.hasOwn(item, 'geometry')), false, 'blocked components have no preview payload');
 assert.equal(previewModel.previewItems.some((item) => item.diagnosticKind === 'deferredSupport' && Object.hasOwn(item, 'geometry')), false, 'deferred supports have no support preview payload');
-assert.equal(JSON.stringify(previewModel).includes('inputxml-chord-midpoint-not-arc-center'), false, 'bend chord midpoint must not become preview geometry');
+assert.equal(JSON.stringify(previewModel).includes('"TORUS"'), false, 'a chord midpoint must not become the centre of a bend arc');
 
 const previewSource = await readFile('src/preview-adapters/diagnostic-canvas-preview-adapter.js', 'utf8');
 for (const forbidden of ['app.js', 'safe-ui-loader', 'app-loader', 'managed-stage-json-ui-controller', 'managed-stage-rvm-converter', 'rvm-writer', 'att-writer', 'canvas', "from 'three'", 'from "three"', 'window.', 'document.']) {

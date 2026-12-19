@@ -96,8 +96,8 @@ assert.equal(assertGeometryResolutionAudit(geometryAudit, {
   itemFrameCount: 19,
   resolvedStraightPipeCount: 19,
   supportPlacementCount: 12,
-  blockedUnresolvedComponentCount: 21,
-  unresolvedGeometryCount: 21
+  blockedUnresolvedComponentCount: 6,
+  unresolvedGeometryCount: 6
 }).ok, true, 'geometry audit ok');
 
 const primitiveModel = compileResolvedGeometryToPrimitives(resolvedGeometry, geometryAudit);
@@ -109,16 +109,16 @@ assert.equal(assertPrimitiveCompilationAudit(primitiveAudit, {
   navisTransformApplied: false,
   writerCallCount: 0,
   exportDecisionCount: 0,
-  primitiveCount: 19,
-  cylinderPrimitiveCount: 19,
+  primitiveCount: 34,
+  cylinderPrimitiveCount: 26,
   torusPrimitiveCount: 0,
   boxPrimitiveCount: 0,
   spherePrimitiveCount: 0,
   pyramidPrimitiveCount: 0,
   supportPrimitiveCount: 0,
   deferredSupportPrimitiveCount: 12,
-  blockedUnresolvedGeometryCount: 21,
-  blockedPrimitiveCount: 21,
+  blockedUnresolvedGeometryCount: 6,
+  blockedPrimitiveCount: 6,
   missingDimensionCount: 0
 }).ok, true, 'primitive audit ok');
 
@@ -137,13 +137,13 @@ assert.equal(assertExportModelCompilationAudit(exportAudit, {
   binaryPayloadCount: 0,
   textPayloadCount: 0,
   glbPayloadCount: 0,
-  rvmPrimitivePlanCount: 19,
-  rvmCylinderPlanCount: 19,
+  rvmPrimitivePlanCount: 26,
+  rvmCylinderPlanCount: 26,
   rvmTorusPlanCount: 0,
   rvmBoxPlanCount: 0,
   rvmSpherePlanCount: 0,
   rvmPyramidPlanCount: 0,
-  blockedUnresolvedExportCount: 21,
+  blockedUnresolvedExportCount: 6,
   deferredSupportExportCount: 12
 }).ok, true, 'export audit ok');
 
@@ -160,9 +160,9 @@ for (const primitive of exportModels.rvmExportModel.primitives) {
   assert.equal(primitive.lengthMm, source.lengthMm, 'length scalar preserved');
   assert.equal(primitive.radiusMm, source.radiusMm, 'radius scalar preserved');
 }
-assert.equal(exportModels.rvmExportModel.blockedExports.filter((entry) => entry.family === 'flange').length, 8);
+assert.equal(exportModels.rvmExportModel.blockedExports.filter((entry) => entry.family === 'flange').length, 0);
 assert.equal(exportModels.rvmExportModel.blockedExports.filter((entry) => entry.family === 'valve').length, 6);
-assert.equal(exportModels.rvmExportModel.blockedExports.filter((entry) => entry.family === 'elbow').length, 7);
+assert.equal(exportModels.rvmExportModel.blockedExports.filter((entry) => entry.family === 'elbow').length, 0);
 assert.equal(exportModels.rvmExportModel.deferredExports.filter((entry) => entry.family === 'support').length, 12);
 
 const writerAdapterPlan = buildWriterAdapterPlan(exportModels, exportAudit);
@@ -178,10 +178,10 @@ assert.equal(assertWriterAdapterAudit(writerAdapterAudit, {
   glbPayloadCount: 0,
   downloadSideEffectCount: 0,
   runtimeMutationCount: 0,
-  rvmPlannedChunkCount: 19,
-  rvmPlannedPrimChunkCount: 19,
-  rvmPlannedCylinderCount: 19,
-  blockedUnresolvedWriterCount: 21,
+  rvmPlannedChunkCount: 26,
+  rvmPlannedPrimChunkCount: 26,
+  rvmPlannedCylinderCount: 26,
+  blockedUnresolvedWriterCount: 6,
   deferredSupportWriterCount: 12
 }).ok, true, 'writer adapter audit ok');
 
@@ -216,11 +216,11 @@ assert.equal(assertDiagnosticCanvasPreviewAudit(previewAudit, {
   ok: true,
   hardErrorCount: 0,
   previewItemCount: 52,
-  straightPipeWriterPlanPreviewCount: 19,
-  blockedComponentPreviewCount: 21,
+  straightPipeWriterPlanPreviewCount: 26,
+  blockedComponentPreviewCount: 14,
   blockedFlangePreviewCount: 8,
   blockedValvePreviewCount: 6,
-  blockedBendPreviewCount: 7,
+  blockedBendPreviewCount: 0,
   deferredSupportPreviewCount: 12,
   artifactStatusBannerCount: 1,
   sourceTraceCount: 52,
@@ -238,7 +238,7 @@ assert.equal(assertDiagnosticCanvasPreviewAudit(previewAudit, {
   cacheKeyMutationCount: 0
 }).ok, true, 'diagnostic preview audit ok');
 
-assert.equal(JSON.stringify(exportModels).includes('inputxml-chord-midpoint-not-arc-center'), false);
+assert.equal(JSON.stringify(exportModels).includes('"TORUS"'), false, 'a chord midpoint must not become the centre of a bend arc');
 assert.equal(JSON.stringify({ exportModels, writerAdapterPlan, testArtifactPlan, previewModel }).includes('objectUrl'), false);
 assert.equal(JSON.stringify({ exportModels, writerAdapterPlan, testArtifactPlan, previewModel }).includes('downloadUrl'), false);
 assert.equal(JSON.stringify({ exportModels, writerAdapterPlan, testArtifactPlan, previewModel }).includes('attText'), false);

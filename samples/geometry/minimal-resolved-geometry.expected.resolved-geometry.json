@@ -7,19 +7,57 @@
     "rvmExport": "navis-review"
   },
   "nodes": [
-    { "id": "N1", "coord": [0, 0, 0], "sourceRef": "fixture/N1" },
-    { "id": "N2", "coord": [1000, 0, 0], "sourceRef": "fixture/N2" },
-    { "id": "N3", "coord": [1000, 1000, 0], "sourceRef": "fixture/N3" }
+    {
+      "id": "N1",
+      "coord": [
+        0,
+        0,
+        0
+      ],
+      "sourceRef": "fixture/N1"
+    },
+    {
+      "id": "N2",
+      "coord": [
+        1000,
+        0,
+        0
+      ],
+      "sourceRef": "fixture/N2"
+    },
+    {
+      "id": "N3",
+      "coord": [
+        1000,
+        1000,
+        0
+      ],
+      "sourceRef": "fixture/N3"
+    }
   ],
   "routeFrames": [
     {
       "routeId": "R1",
       "fromNode": "N1",
       "toNode": "N2",
-      "start": [0, 0, 0],
-      "end": [1000, 0, 0],
-      "direction": [1, 0, 0],
+      "start": [
+        0,
+        0,
+        0
+      ],
+      "end": [
+        1000,
+        0,
+        0
+      ],
+      "direction": [
+        1,
+        0,
+        0
+      ],
       "lengthMm": 1000,
+      "diameterMm": 114.3,
+      "radiusMm": 57.15,
       "sourceRef": "fixture/R1",
       "topologyRole": "pipe-run-segment"
     },
@@ -27,10 +65,24 @@
       "routeId": "R2",
       "fromNode": "N2",
       "toNode": "N3",
-      "start": [1000, 0, 0],
-      "end": [1000, 1000, 0],
-      "direction": [0, 1, 0],
+      "start": [
+        1000,
+        0,
+        0
+      ],
+      "end": [
+        1000,
+        1000,
+        0
+      ],
+      "direction": [
+        0,
+        1,
+        0
+      ],
       "lengthMm": 1000,
+      "diameterMm": 114.3,
+      "radiusMm": 57.15,
       "sourceRef": "fixture/R2",
       "topologyRole": "inline-component-segment"
     }
@@ -39,9 +91,19 @@
     {
       "itemId": "PIPE-1",
       "routeId": "R1",
-      "center": [500, 0, 0],
-      "axis": [1, 0, 0],
+      "center": [
+        500,
+        0,
+        0
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
       "lengthMm": 1000,
+      "diameterMm": 114.3,
+      "radiusMm": 57.15,
       "geometryStatus": "resolved",
       "resolver": "straightPipeGeometry.v1",
       "sourceRef": "fixture/PIPE-1"
@@ -49,8 +111,16 @@
     {
       "itemId": "ELBOW-1",
       "routeId": "R2",
-      "position": [1000, 0, 0],
-      "axis": [0, 1, 0],
+      "position": [
+        1000,
+        0,
+        0
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
       "family": "component",
       "type": "90lr",
       "catalogueItemKey": "elbow|90lr|nps:4in|schedule:std",
@@ -63,7 +133,11 @@
     {
       "itemId": "SUPPORT-1",
       "node": "N2",
-      "position": [1000, 0, 0],
+      "position": [
+        1000,
+        0,
+        0
+      ],
       "axis": "+Y",
       "supportFamily": "REST",
       "geometryStatus": "intentOnly",

@@ -106,6 +106,7 @@ function fatalValveErrors(valvePlan) {
     'no elbow TORUS primitives found',
     'no FLANGE_CYLINDER primitives found',
     'att row count mismatch',
+    'nothing to export',
   ]);
   return array(valvePlan.errors).filter((entry) => !rvmAbsenceErrors.has(entry));
 }

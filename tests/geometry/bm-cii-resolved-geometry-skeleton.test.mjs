@@ -83,8 +83,8 @@ assert.equal(assertGeometryResolutionAudit(geometryAudit, {
   itemFrameCount: 19,
   resolvedStraightPipeCount: 19,
   supportPlacementCount: 12,
-  blockedUnresolvedComponentCount: 21,
-  unresolvedGeometryCount: 21
+  blockedUnresolvedComponentCount: 6,
+  unresolvedGeometryCount: 6
 }).ok, true);
 
 assert.equal(geometryAudit.ok, true, 'GeometryResolutionAudit.ok');
@@ -96,13 +96,13 @@ assert.equal(geometryAudit.routeFrameCount, 40, 'route frame count');
 assert.equal(geometryAudit.itemFrameCount, 19, 'item frame count');
 assert.equal(geometryAudit.resolvedStraightPipeCount, 19, 'resolved straight pipe count');
 assert.equal(geometryAudit.supportPlacementCount, 12, 'support placement count');
-assert.equal(geometryAudit.blockedUnresolvedComponentCount, 21, 'blocked unresolved component count');
-assert.equal(geometryAudit.unresolvedGeometryCount, 21, 'unresolved geometry count');
-assert.equal(resolvedGeometry.itemFrames.length, 19, 'BM_CII must only create pipe item frames in Phase 5');
-assert.equal(resolvedGeometry.unresolvedGeometry.filter((entry) => entry.family === 'flange').length, 8, 'blocked unresolved flanges');
+assert.equal(geometryAudit.blockedUnresolvedComponentCount, 6, 'blocked unresolved component count');
+assert.equal(geometryAudit.unresolvedGeometryCount, 6, 'unresolved geometry count');
+assert.equal(resolvedGeometry.itemFrames.length, 34, '19 pipes, 7 bend chords and 8 flanges have a frame');
+assert.equal(resolvedGeometry.unresolvedGeometry.filter((entry) => entry.family === 'flange').length, 0, 'flanges with source dimensions are not blocked');
 assert.equal(resolvedGeometry.unresolvedGeometry.filter((entry) => entry.family === 'valve').length, 6, 'blocked unresolved valves');
-assert.equal(resolvedGeometry.unresolvedGeometry.filter((entry) => entry.family === 'elbow').length, 7, 'blocked unresolved bends');
+assert.equal(resolvedGeometry.unresolvedGeometry.filter((entry) => entry.family === 'elbow').length, 0, 'bends with known ends are not blocked');
 assert.equal(resolvedGeometry.itemFrames.some((frame) => String(frame.itemId).includes('BEND')), false, 'no fake bend frames');
-assert.equal(JSON.stringify(resolvedGeometry).includes('inputxml-chord-midpoint-not-arc-center'), false, 'bend chord midpoint must not become solved geometry');
+assert.equal(JSON.stringify(resolvedGeometry).includes('bendArcFrame.v1'), false, 'a chord midpoint must not become the centre of a bend arc');
 
 console.log('BM CII resolved geometry skeleton tests passed');

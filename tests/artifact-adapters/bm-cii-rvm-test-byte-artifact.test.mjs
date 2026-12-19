@@ -71,8 +71,8 @@ assert.equal(assertGeometryResolutionAudit(geometryAudit, {
   itemFrameCount: 19,
   resolvedStraightPipeCount: 19,
   supportPlacementCount: 12,
-  blockedUnresolvedComponentCount: 21,
-  unresolvedGeometryCount: 21
+  blockedUnresolvedComponentCount: 6,
+  unresolvedGeometryCount: 6
 }).ok, true, 'geometry audit ok');
 
 const primitiveModel = compileResolvedGeometryToPrimitives(resolvedGeometry, geometryAudit);
@@ -84,16 +84,16 @@ assert.equal(assertPrimitiveCompilationAudit(primitiveAudit, {
   navisTransformApplied: false,
   writerCallCount: 0,
   exportDecisionCount: 0,
-  primitiveCount: 19,
-  cylinderPrimitiveCount: 19,
+  primitiveCount: 34,
+  cylinderPrimitiveCount: 26,
   torusPrimitiveCount: 0,
   boxPrimitiveCount: 0,
   spherePrimitiveCount: 0,
   pyramidPrimitiveCount: 0,
   supportPrimitiveCount: 0,
   deferredSupportPrimitiveCount: 12,
-  blockedUnresolvedGeometryCount: 21,
-  blockedPrimitiveCount: 21,
+  blockedUnresolvedGeometryCount: 6,
+  blockedPrimitiveCount: 6,
   missingDimensionCount: 0
 }).ok, true, 'primitive audit ok');
 
@@ -112,13 +112,13 @@ assert.equal(assertExportModelCompilationAudit(exportAudit, {
   binaryPayloadCount: 0,
   textPayloadCount: 0,
   glbPayloadCount: 0,
-  rvmPrimitivePlanCount: 19,
-  rvmCylinderPlanCount: 19,
+  rvmPrimitivePlanCount: 26,
+  rvmCylinderPlanCount: 26,
   rvmTorusPlanCount: 0,
   rvmBoxPlanCount: 0,
   rvmSpherePlanCount: 0,
   rvmPyramidPlanCount: 0,
-  blockedUnresolvedExportCount: 21,
+  blockedUnresolvedExportCount: 6,
   deferredSupportExportCount: 12
 }).ok, true, 'export audit ok');
 
@@ -135,14 +135,14 @@ assert.equal(assertWriterAdapterAudit(writerAdapterAudit, {
   glbPayloadCount: 0,
   downloadSideEffectCount: 0,
   runtimeMutationCount: 0,
-  rvmPlannedChunkCount: 19,
-  rvmPlannedPrimChunkCount: 19,
-  rvmPlannedCylinderCount: 19,
+  rvmPlannedChunkCount: 26,
+  rvmPlannedPrimChunkCount: 26,
+  rvmPlannedCylinderCount: 26,
   rvmPlannedTorusCount: 0,
   rvmPlannedBoxCount: 0,
   rvmPlannedSphereCount: 0,
   rvmPlannedPyramidCount: 0,
-  blockedUnresolvedWriterCount: 21,
+  blockedUnresolvedWriterCount: 6,
   deferredSupportWriterCount: 12
 }).ok, true, 'writer adapter audit ok');
 
@@ -159,10 +159,10 @@ assert.equal(assertTestArtifactAdapterAudit(testArtifactAudit, {
   rvmTransformReady: true,
   rvmStraightPipeSubsetReady: true,
   sourceTraceCount: 52,
-  tracedStraightPipeCount: 19,
-  tracedBlockedFlangeCount: 8,
+  tracedStraightPipeCount: 26,
+  tracedBlockedFlangeCount: 0,
   tracedBlockedValveCount: 6,
-  tracedBlockedBendCount: 7,
+  tracedBlockedBendCount: 0,
   tracedDeferredSupportCount: 12,
   runtimeTouched: false,
   browserTouched: false,
@@ -177,15 +177,15 @@ assert.equal(assertRvmTestArtifactByteProofContract(byteProof).ok, true, 'byte p
 assert.equal(byteProof.artifactGenerated, true, 'RVM bytes are generated');
 assert.ok(byteProof.artifactByteLength > 0, 'RVM byte length is positive');
 assert.match(byteProof.checksumSha256, /^[0-9a-f]{64}$/, 'RVM checksum is present');
-assert.equal(byteProof.primitiveCount, 19, 'only 19 straight-pipe primitives enter byte proof');
-assert.equal(byteProof.cylinderPrimitiveCount, 19, 'only cylinders written');
+assert.equal(byteProof.primitiveCount, 34, '19 pipes, 7 bend chords and 8 flanges are written');
+assert.equal(byteProof.cylinderPrimitiveCount, 34, 'only cylinders written');
 assert.equal(byteProof.torusPrimitiveCount, 0, 'no TORUS/code4 appears in byte proof');
 assert.equal(byteProof.boxPrimitiveCount, 0, 'no box appears in byte proof');
 assert.equal(byteProof.spherePrimitiveCount, 0, 'no sphere appears in byte proof');
 assert.equal(byteProof.pyramidPrimitiveCount, 0, 'no pyramid appears in byte proof');
-assert.equal(byteProof.blockedArtifactItems.filter((entry) => entry.family === 'flange').length, 8, 'blocked flanges remain blocked');
+assert.equal(byteProof.blockedArtifactItems.filter((entry) => entry.family === 'flange').length, 0, 'flanges with source dimensions are not blocked');
 assert.equal(byteProof.blockedArtifactItems.filter((entry) => entry.family === 'valve').length, 6, 'blocked valves remain blocked');
-assert.equal(byteProof.blockedArtifactItems.filter((entry) => entry.family === 'elbow').length, 7, 'blocked bends remain blocked');
+assert.equal(byteProof.blockedArtifactItems.filter((entry) => entry.family === 'elbow').length, 0, 'bends with known ends are not blocked');
 assert.equal(byteProof.deferredArtifactItems.filter((entry) => entry.family === 'support').length, 12, 'supports remain deferred');
 
 const byteAudit = buildRvmTestArtifactByteProofAudit(byteProof, exportModels, writerAdapterPlan, writerAdapterAudit, testArtifactAudit);
@@ -200,23 +200,23 @@ assert.equal(assertRvmTestArtifactByteProofAudit(byteAudit, {
   artifactBlocked: false,
   artifactChecksumPresent: true,
   sourceTraceCount: 52,
-  tracedStraightPipeCount: 19,
-  tracedBlockedFlangeCount: 8,
+  tracedStraightPipeCount: 26,
+  tracedBlockedFlangeCount: 0,
   tracedBlockedValveCount: 6,
-  tracedBlockedBendCount: 7,
+  tracedBlockedBendCount: 0,
   tracedDeferredSupportCount: 12,
-  primitiveWriteCount: 19,
-  cylinderWriteCount: 19,
+  primitiveWriteCount: 34,
+  cylinderWriteCount: 34,
   torusWriteCount: 0,
   boxWriteCount: 0,
   sphereWriteCount: 0,
   pyramidWriteCount: 0,
   supportWriteCount: 0,
-  blockedFlangeCount: 8,
+  blockedFlangeCount: 0,
   blockedValveCount: 6,
-  blockedBendCount: 7,
+  blockedBendCount: 0,
   deferredSupportWriterCount: 12,
-  rvmWriterCallCount: 1,
+  rvmWriterCallCount: 2,
   torusTestWriterCallCount: 0,
   attWriterCallCount: 0,
   glbWriterCallCount: 0,
@@ -232,7 +232,7 @@ assert.equal(assertRvmTestArtifactByteProofAudit(byteAudit, {
   cacheKeyMutationCount: 0
 }).ok, true, 'byte proof audit ok');
 assert.ok(byteAudit.artifactByteLength > 0, 'audit byte length is positive');
-assert.equal(JSON.stringify(byteProof).includes('inputxml-chord-midpoint-not-arc-center'), false, 'bend chord midpoint never enters byte proof');
+assert.equal(JSON.stringify(byteProof).includes('"TORUS"'), false, 'a chord midpoint must not become the centre of a bend arc');
 assert.equal(hasOwnKeyDeep({ byteProof, byteAudit }, 'object' + 'Url'), false, 'no object URL payload fields');
 assert.equal(hasOwnKeyDeep({ byteProof, byteAudit }, 'download' + 'Url'), false, 'no download URL payload fields');
 assert.equal(hasOwnKeyDeep({ byteProof, byteAudit }, 'att' + 'Text'), false, 'no ATT payload fields');

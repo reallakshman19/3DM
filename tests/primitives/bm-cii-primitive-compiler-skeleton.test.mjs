@@ -88,12 +88,12 @@ assert.equal(assertGeometryResolutionAudit(geometryAudit, {
   itemFrameCount: 19,
   resolvedStraightPipeCount: 19,
   supportPlacementCount: 12,
-  blockedUnresolvedComponentCount: 21,
-  unresolvedGeometryCount: 21
+  blockedUnresolvedComponentCount: 6,
+  unresolvedGeometryCount: 6
 }).ok, true);
 
-assert.equal(resolvedGeometry.itemFrames.length, 19, 'BM_CII must only create pipe item frames before primitive compilation');
-assert.equal(resolvedGeometry.itemFrames.every((frame) => Number.isFinite(Number(frame.radiusMm))), true, 'BM_CII pipe frames carry numeric radius evidence');
+assert.equal(resolvedGeometry.itemFrames.length, 34, '19 pipes, 7 bend chords and 8 flanges have a frame');
+assert.equal(resolvedGeometry.itemFrames.every((frame) => Number.isFinite(Number(frame.radiusMm ?? frame.outerRadiusMm))), true, 'every frame carries a numeric radius');
 
 const primitiveModel = compileResolvedGeometryToPrimitives(resolvedGeometry, geometryAudit);
 assert.equal(assertResolvedPrimitiveModelContract(primitiveModel, { expectedAuthoringBasis: resolvedGeometry.axisBasis.authoring }).ok, true, 'primitive model validates');
@@ -104,27 +104,27 @@ assert.equal(assertPrimitiveCompilationAudit(primitiveAudit, {
   navisTransformApplied: false,
   writerCallCount: 0,
   exportDecisionCount: 0,
-  primitiveCount: 19,
-  cylinderPrimitiveCount: 19,
+  primitiveCount: 34,
+  cylinderPrimitiveCount: 26,
   torusPrimitiveCount: 0,
   boxPrimitiveCount: 0,
   spherePrimitiveCount: 0,
   pyramidPrimitiveCount: 0,
   supportPrimitiveCount: 0,
   deferredSupportPrimitiveCount: 12,
-  blockedUnresolvedGeometryCount: 21,
-  blockedPrimitiveCount: 21,
+  blockedUnresolvedGeometryCount: 6,
+  blockedPrimitiveCount: 6,
   missingDimensionCount: 0
 }).ok, true);
 
-assert.equal(primitiveModel.primitives.length, 19, 'straight pipe primitive count');
-assert.equal(primitiveModel.primitives.every((entry) => entry.primitiveKind === 'CYLINDER' && entry.primitiveCode === 8), true, 'only CYLINDER/code8 compiled');
+assert.equal(primitiveModel.primitives.length, 34, 'straight pipe primitive count');
+assert.equal(primitiveModel.primitives.every((entry) => ['CYLINDER', 'FLANGE_CYLINDER'].includes(entry.primitiveKind) && entry.primitiveCode === 8), true, 'only code 8 cylinders compiled');
 assert.equal(primitiveModel.primitives.every((entry) => entry.basis === 'authoring'), true, 'primitive basis remains authoring');
 assert.equal(primitiveModel.deferredPrimitives.filter((entry) => entry.family === 'support').length, 12, 'supports deferred');
-assert.equal(primitiveModel.blockedPrimitives.filter((entry) => entry.family === 'flange').length, 8, 'blocked unresolved flanges');
+assert.equal(primitiveModel.blockedPrimitives.filter((entry) => entry.family === 'flange').length, 0, 'blocked unresolved flanges');
 assert.equal(primitiveModel.blockedPrimitives.filter((entry) => entry.family === 'valve').length, 6, 'blocked unresolved valves');
-assert.equal(primitiveModel.blockedPrimitives.filter((entry) => entry.family === 'elbow').length, 7, 'blocked unresolved bends');
-assert.equal(JSON.stringify(primitiveModel).includes('inputxml-chord-midpoint-not-arc-center'), false, 'bend chord midpoint must not become primitive geometry');
+assert.equal(primitiveModel.blockedPrimitives.filter((entry) => entry.family === 'elbow').length, 0, 'blocked unresolved bends');
+assert.equal(JSON.stringify(primitiveModel).includes('"TORUS"'), false, 'a chord midpoint must not become the centre of a bend arc');
 assert.equal(primitiveModel.primitives.some((entry) => entry.primitiveKind === 'TORUS' || entry.primitiveCode === 4), false, 'no TORUS/code4 in Phase 6');
 assert.equal(primitiveModel.primitives.some((entry) => ['BOX', 'SPHERE', 'PYRAMID'].includes(entry.primitiveKind)), false, 'no visual fallback primitive kinds');
 

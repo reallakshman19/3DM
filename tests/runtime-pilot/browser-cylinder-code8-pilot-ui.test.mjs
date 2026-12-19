@@ -32,7 +32,7 @@ const controllerSource = managedStageUiSource;
 assert.ok(controllerSource.includes('downloadRvmBtn'), 'old RVM export button remains');
 assert.ok(controllerSource.includes('downloadAttBtn'), 'old ATT export button remains');
 assert.ok(controllerSource.includes('downloadAuditBtn'), 'old audit export button remains');
-assert.ok(controllerSource.includes('Generate CYLINDER/code8 Pilot RVM'), 'advanced pilot button exists');
+assert.ok(controllerSource.includes('Export Cylinders (RVM)'), 'advanced pilot button exists');
 assert.ok(controllerSource.includes('runBrowserCylinderCode8PilotExport(true)'), 'pilot requires explicit click path');
 assert.equal(controllerSource.includes('runBrowserCylinderCode8PilotExport(true);\ninstall'), false, 'pilot does not run during initialization');
 assert.equal(controllerSource.includes('defaultRuntimeSwitchEnabled = true'), false, 'default runtime config not enabled');

@@ -5,7 +5,9 @@ const validOptions = { enabled: true, mode: 'explicit-runtime-pilot', scope: 'pi
 const invalidOptions = [{}, { ...validOptions, enabled: false }, { ...validOptions, mode: 'bad' }, { ...validOptions, scope: 'bad' }, { ...validOptions, allowPartialModel: false }, { ...validOptions, writeArtifact: false }, { ...validOptions, browser: true }, { ...validOptions, canvas: true }, { ...validOptions, download: true }, { ...validOptions, objectUrl: true }];
 
 for (const options of invalidOptions) assert.equal(buildNewCorePipeBendRuntimePilotPlan(rvmWith([cylinder()], [torus()]), options).subsetReady, false);
-for (const bad of [rvmWith([cylinder()], []), rvmWith([], [torus()]), rvmWith([], [], { flangeTestByteEligiblePrimitives: [flange()] }), rvmWith([cylinder({ evidence: { fallbackUsed: true } })], [torus()]), rvmWith([cylinder()], [torus({ evidence: { fallbackUsed: true } })]), rvmWith([cylinder({ basis: 'authoring' })], [torus()])]) assert.equal(buildNewCorePipeBendRuntimePilotPlan(bad, validOptions).subsetReady, false);
+for (const bad of [rvmWith([], []), rvmWith([], [], { flangeTestByteEligiblePrimitives: [flange()] }), rvmWith([cylinder({ evidence: { fallbackUsed: true } })], [torus()]), rvmWith([cylinder()], [torus({ evidence: { fallbackUsed: true } })]), rvmWith([cylinder({ basis: 'authoring' })], [torus()])]) assert.equal(buildNewCorePipeBendRuntimePilotPlan(bad, validOptions).subsetReady, false);
+
+for (const partial of [rvmWith([cylinder()], []), rvmWith([], [torus()])]) assert.equal(buildNewCorePipeBendRuntimePilotPlan(partial, validOptions).subsetReady, true, 'a model without bends, or without pipes, still exports');
 
 const plan = buildNewCorePipeBendRuntimePilotPlan(rvmWith([cylinder()], [torus()]), validOptions);
 assert.equal(plan.schema, 'NewCorePipeBendRuntimePilotPlan.v1');

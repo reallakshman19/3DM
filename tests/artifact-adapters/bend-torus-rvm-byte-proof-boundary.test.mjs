@@ -6,10 +6,10 @@ import { MANAGED_STAGE_UI_FILES } from '../managed-stage-ui-source.mjs';
 
 const state = await buildBmCiiPhase11aState();
 assert.equal(state.rvmByteProofAudit.ok, true);
-assert.equal(assertRvmTestArtifactByteProofAudit(state.rvmByteProofAudit, { ok: true, rvmStraightPipeSubsetArtifactReady: true, rvmFullModelArtifactReady: false, artifactGenerated: true, primitiveWriteCount: 19, cylinderWriteCount: 19, torusWriteCount: 0, blockedFlangeCount: 8, blockedValveCount: 6, blockedBendCount: 0, deferredSupportWriterCount: 12, deferredBendTorusWriterCount: 7, rvmWriterCallCount: 1, attWriterCallCount: 0, glbWriterCallCount: 0, objectUrlCount: 0, downloadSideEffectCount: 0, cacheKeyMutationCount: 0 }).ok, true);
-assert.equal(state.rvmByteProof.primitiveCount, 19, 'byte proof writes only straight pipe cylinders');
-assert.equal(state.rvmByteProof.torusPrimitiveCount, 0, 'no TORUS bytes written');
-assert.equal(state.rvmByteProof.deferredArtifactItems.filter((entry) => entry.family === 'elbow' && entry.primitiveKind === 'TORUS').length, 7);
+assert.equal(assertRvmTestArtifactByteProofAudit(state.rvmByteProofAudit, { ok: true, rvmStraightPipeSubsetArtifactReady: true, rvmFullModelArtifactReady: false, artifactGenerated: true, primitiveWriteCount: 34, cylinderWriteCount: 27, torusWriteCount: 7, blockedFlangeCount: 0, blockedValveCount: 6, blockedBendCount: 0, deferredSupportWriterCount: 12, rvmWriterCallCount: 2, attWriterCallCount: 0, glbWriterCallCount: 0, objectUrlCount: 0, downloadSideEffectCount: 0, cacheKeyMutationCount: 0 }).ok, true);
+assert.equal(state.rvmByteProof.primitiveCount, 34, '19 pipes, 7 bends and 8 flanges are written');
+assert.equal(state.rvmByteProof.torusPrimitiveCount, 7, 'bends are written as TORUS');
+assert.equal(state.rvmByteProof.deferredArtifactItems.filter((entry) => entry.family === 'elbow' && entry.primitiveKind === 'TORUS').length, 0);
 assertNoRawRuntimePayload({ proof: state.rvmByteProof, audit: state.rvmByteProofAudit });
 
 for (const writerPath of ['src/rvm-writer.js', 'src/att-writer.js']) {

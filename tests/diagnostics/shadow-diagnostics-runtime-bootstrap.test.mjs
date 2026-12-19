@@ -19,7 +19,7 @@ assert.ok(noModelDocument.body.children[0].innerHTML.includes('No diagnostic mod
 const modelDocument = fakeDocument();
 const model = await maybeMountShadowDiagnosticsPanel({ locationLike: { search: '' }, storageLike: storage('true'), documentLike: modelDocument, diagnosticState: buildDiagnosticState() });
 assert.equal(model.mounted, true, 'flag on with model mounts panel');
-assert.equal(model.reason, 'mounted');
+assert.equal(model.reason, 'mounted with controlled preview', 'storage turns both flags on');
 assert.equal(model.heavyPipelineExecuted, false, 'runtime does not run shadow pipeline');
 assert.ok(modelDocument.body.children[0].innerHTML.includes('RVM straight-pipe subset byte proof: READY'));
 assert.ok(modelDocument.body.children[0].innerHTML.includes('RVM full model: NOT READY'));

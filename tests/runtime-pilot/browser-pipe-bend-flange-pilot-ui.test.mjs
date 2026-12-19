@@ -30,9 +30,9 @@ assert.equal(failure.ok, false);
 assert.ok(failure.statusMessage.includes('no managed-stage/new-core input loaded'));
 
 const controllerSource = managedStageUiSource;
-assert.ok(controllerSource.includes('Generate CYLINDER/code8 Pilot RVM'), 'cylinder-only action still exists');
-assert.ok(controllerSource.includes('Generate Pipe+Bend Pilot RVM'), 'pipe+bend action still exists');
-assert.ok(controllerSource.includes('Generate Pipe+Bend+Flange Pilot Package'), 'package action exists');
+assert.ok(controllerSource.includes('Export Cylinders (RVM)'), 'cylinder-only action still exists');
+assert.ok(controllerSource.includes('Export Pipes + Bends (RVM)'), 'pipe+bend action still exists');
+assert.ok(controllerSource.includes('Export Pipes + Bends + Flanges (Package)'), 'package action exists');
 assert.ok(controllerSource.includes('downloadRvmBtn'), 'old RVM export button remains');
 assert.ok(controllerSource.includes('downloadAttBtn'), 'old ATT export button remains');
 assert.ok(controllerSource.includes('downloadAuditBtn'), 'old audit export button remains');

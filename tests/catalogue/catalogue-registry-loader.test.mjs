@@ -12,11 +12,7 @@ import {
 
 const registryPath = 'catalogues/base-piping/catalogue-registry.json';
 const indexPath = 'catalogues/base-piping/base-piping.index.json';
-const itemPaths = [
-  'catalogues/base-piping/items/pipe-straight-4in-std.json',
-  'catalogues/base-piping/items/elbow-90lr-4in-std.json',
-  'catalogues/base-piping/items/support-rest-generic.json'
-];
+const itemPaths = JSON.parse(await readFile(indexPath, 'utf8')).items.map((item) => item.source);
 
 const registryText = await readFile(registryPath, 'utf8');
 const registryResult = loadCatalogueRegistryFromText(registryText, { sourceName: registryPath });
@@ -28,7 +24,7 @@ fileMap.set(indexPath, await readFile(indexPath, 'utf8'));
 for (const itemPath of itemPaths) fileMap.set(itemPath, await readFile(itemPath, 'utf8'));
 
 const itemResult = loadCatalogueItemsFromMap(registryResult.registry, fileMap, { sourceName: indexPath });
-assert.equal(itemResult.items.length, 3, 'base-piping item count');
+assert.equal(itemResult.items.length, 6, 'base-piping item count');
 assert.deepEqual(itemResult.audit.warnings, [], 'catalogue item loader warnings');
 assert.deepEqual(itemResult.audit.unsupportedSources, [], 'unsupported catalogue sources');
 
