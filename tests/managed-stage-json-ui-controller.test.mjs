@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { managedStageUiSource } from './managed-stage-ui-source.mjs';
 
 const loader = fs.readFileSync('src/app-loader.js', 'utf8');
-const controller = fs.readFileSync('src/managed-stage-json-ui-controller.js', 'utf8');
+const controller = managedStageUiSource;
 const sampleController = fs.readFileSync('src/managed-stage-bm-cii-json-sample-controller.js', 'utf8');
 const sampleData = fs.readFileSync('src/managed-stage-bm-cii-json-sample-data.js', 'utf8');
 const rawPreview = fs.readFileSync('src/managed-stage-preview-scene.js', 'utf8');

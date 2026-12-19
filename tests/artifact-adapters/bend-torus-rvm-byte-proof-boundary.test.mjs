@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { assertRvmTestArtifactByteProofAudit } from '../../src/audit/rvm-test-artifact-byte-proof-audit.js';
 import { buildBmCiiPhase11aState, assertNoRawRuntimePayload } from '../fixtures/bend-torus-phase11a-pipeline.mjs';
+import { MANAGED_STAGE_UI_FILES } from '../managed-stage-ui-source.mjs';
 
 const state = await buildBmCiiPhase11aState();
 assert.equal(state.rvmByteProofAudit.ok, true);
@@ -15,7 +16,7 @@ for (const writerPath of ['src/rvm-writer.js', 'src/att-writer.js']) {
   const source = await readFile(writerPath, 'utf8');
   assert.equal(source.includes('bendArcTorusPrimitive.v1'), false, `${writerPath} remains outside Phase 11A bend torus compiler`);
 }
-for (const runtimePath of ['src/app.js', 'src/safe-ui-loader.js', 'src/app-loader.js', 'src/managed-stage-json-ui-controller.js', 'src/managed-stage-rvm-converter.js']) {
+for (const runtimePath of ['src/app.js', 'src/safe-ui-loader.js', 'src/app-loader.js', ...MANAGED_STAGE_UI_FILES, 'src/managed-stage-rvm-converter.js']) {
   const source = await readFile(runtimePath, 'utf8');
   assert.equal(source.includes('bendArcTorusPrimitive.v1'), false, `${runtimePath} must not import bend torus primitive compiler`);
   assert.equal(source.includes('rvm-test-byte-artifact-adapter'), false, `${runtimePath} must not import byte adapter`);

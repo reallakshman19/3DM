@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { managedStageUiSource } from './managed-stage-ui-source.mjs';
 
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const bootstrap = readFileSync(new URL('../src/safe-ui-bootstrap.js', import.meta.url), 'utf8');
 const appLoader = readFileSync(new URL('../src/app-loader.js', import.meta.url), 'utf8');
 const controller = readFileSync(new URL('../src/static-input-always-visible-controller.js', import.meta.url), 'utf8');
-const managedJsonUi = readFileSync(new URL('../src/managed-stage-json-ui-controller.js', import.meta.url), 'utf8');
+const managedJsonUi = managedStageUiSource;
 const perfCss = readFileSync(new URL('../src/static-shell-performance.css', import.meta.url), 'utf8');
 const checklist = readFileSync(new URL('../docs/post-pr133-recovery-checklist.md', import.meta.url), 'utf8');
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));

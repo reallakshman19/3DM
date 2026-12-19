@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { assertRvmTestArtifactByteProofAudit } from '../../src/audit/rvm-test-artifact-byte-proof-audit.js';
 import { buildBmCiiPhase11aState, assertNoRawRuntimePayload } from '../fixtures/bend-torus-phase11a-pipeline.mjs';
+import { MANAGED_STAGE_UI_FILES } from '../managed-stage-ui-source.mjs';
 
 const state = await buildBmCiiPhase11aState();
 assert.equal(state.primitiveAudit.primitiveCount, 34);
@@ -15,7 +16,7 @@ assert.match(state.rvmByteProof.checksumSha256, /^[0-9a-f]{64}$/);
 assert.equal(state.rvmByteProof.sourceTrace.filter((entry) => entry.family === 'elbow' && entry.primitiveKind === 'TORUS' && entry.writerStatus === 'byteProven').length, 7);
 assert.equal(state.rvmByteProof.sourceTrace.filter((entry) => entry.family === 'flange' && entry.primitiveKind === 'FLANGE_CYLINDER' && entry.writerStatus === 'byteProven').length, 8);
 assertNoRawRuntimePayload({ proof: state.rvmByteProof, audit: state.rvmByteProofAudit });
-for (const runtimePath of ['src/app.js', 'src/app-loader.js', 'src/safe-ui-loader.js', 'src/managed-stage-json-ui-controller.js', 'src/managed-stage-rvm-converter.js']) {
+for (const runtimePath of ['src/app.js', 'src/app-loader.js', 'src/safe-ui-loader.js', ...MANAGED_STAGE_UI_FILES, 'src/managed-stage-rvm-converter.js']) {
   const source = await readFile(runtimePath, 'utf8');
   assert.equal(source.includes('rvm-code4-torus-test-byte-writer'), false, `${runtimePath} must not import test-only torus writer`);
   assert.equal(source.includes('rvm-flange-cylinder-test-byte-writer'), false, `${runtimePath} must not import test-only flange writer`);

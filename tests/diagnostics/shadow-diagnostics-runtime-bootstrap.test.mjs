@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { maybeMountShadowDiagnosticsPanel } from '../../src/diagnostics/shadow-diagnostics-runtime-bootstrap.js';
+import { MANAGED_STAGE_UI_FILES } from '../managed-stage-ui-source.mjs';
 
 const disabledDocument = fakeDocument();
 const disabled = await maybeMountShadowDiagnosticsPanel({ locationLike: { search: '' }, storageLike: storage('false'), documentLike: disabledDocument });
@@ -31,7 +32,7 @@ const bootstrapSource = await readFile('src/diagnostics/shadow-diagnostics-runti
 for (const forbidden of ['rvm-test-byte-artifact-adapter', 'rvm-writer', 'att-writer', 'managed-stage-rvm-converter', "from 'three'", 'from "three"', 'createObjectURL']) {
   assert.equal(bootstrapSource.includes(forbidden), false, `runtime bootstrap must not reference ${forbidden}`);
 }
-for (const runtimePath of ['src/app.js', 'src/safe-ui-loader.js', 'src/app-loader.js', 'src/managed-stage-json-ui-controller.js', 'src/managed-stage-rvm-converter.js']) {
+for (const runtimePath of ['src/app.js', 'src/safe-ui-loader.js', 'src/app-loader.js', ...MANAGED_STAGE_UI_FILES, 'src/managed-stage-rvm-converter.js']) {
   const source = await readFile(runtimePath, 'utf8');
   assert.equal(source.includes('rvm-test-byte-artifact-adapter'), false, `${runtimePath} must not import byte proof adapter`);
 }

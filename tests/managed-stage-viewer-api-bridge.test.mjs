@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { managedStageUiSource } from './managed-stage-ui-source.mjs';
 
 const appSource = fs.readFileSync('src/app.js', 'utf8');
 const sampleController = fs.readFileSync('src/managed-stage-bm-cii-json-sample-controller.js', 'utf8');
-const managedController = fs.readFileSync('src/managed-stage-json-ui-controller.js', 'utf8');
+const managedController = managedStageUiSource;
 
 assert.match(appSource, /3DMarkupViewerApi\.v1/);
 assert.match(appSource, /__THREED_MARKUP_VIEWER__/);

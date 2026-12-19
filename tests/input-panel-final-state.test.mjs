@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { managedStageUiSource } from './managed-stage-ui-source.mjs';
 
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const staticShellCss = readFileSync(new URL('../src/static-shell-performance.css', import.meta.url), 'utf8');
 const inputController = readFileSync(new URL('../src/static-input-always-visible-controller.js', import.meta.url), 'utf8');
-const managedStageJsonUi = readFileSync(new URL('../src/managed-stage-json-ui-controller.js', import.meta.url), 'utf8');
+const managedStageJsonUi = managedStageUiSource;
 const appLoader = readFileSync(new URL('../src/app-loader.js', import.meta.url), 'utf8');
 const collapseController = readFileSync(new URL('../src/static-input-conversion-collapse-controller.js', import.meta.url), 'utf8');
 const bootstrap = readFileSync(new URL('../src/safe-ui-bootstrap.js', import.meta.url), 'utf8');

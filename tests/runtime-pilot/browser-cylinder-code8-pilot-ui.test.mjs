@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { buildCylinderCode8PilotDownloadBundle } from '../../src/runtime-pilot/browser-cylinder-code8-pilot-export.js';
 import { createCylinderCode8PilotActionModel, executeBrowserCylinderCode8PilotAction } from '../../src/runtime-pilot/browser-cylinder-code8-pilot-ui.js';
+import { managedStageUiSource } from '../managed-stage-ui-source.mjs';
 
 const action = createCylinderCode8PilotActionModel();
 assert.equal(action.panelLabel, 'New-Core Pilot Export');
@@ -27,7 +28,7 @@ const failure = await executeBrowserCylinderCode8PilotAction({}, { generateBrows
 assert.equal(failure.ok, false);
 assert.ok(failure.statusMessage.includes('no managed-stage/new-core input loaded'));
 
-const controllerSource = await readFile('src/managed-stage-json-ui-controller.js', 'utf8');
+const controllerSource = managedStageUiSource;
 assert.ok(controllerSource.includes('downloadRvmBtn'), 'old RVM export button remains');
 assert.ok(controllerSource.includes('downloadAttBtn'), 'old ATT export button remains');
 assert.ok(controllerSource.includes('downloadAuditBtn'), 'old audit export button remains');

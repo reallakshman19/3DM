@@ -9,6 +9,7 @@ import {
   buildRvmTestArtifactByteProof,
   buildRvmTestArtifactByteProofAudit
 } from '../../src/artifact-adapters/rvm-test-byte-artifact-adapter.js';
+import { MANAGED_STAGE_UI_FILES } from '../managed-stage-ui-source.mjs';
 
 const exportModels = await readJson('samples/artifact-adapters/rvm-byte-proof.input.export-models.json');
 const exportAudit = await readJson('samples/artifact-adapters/rvm-byte-proof.input.export-audit.json');
@@ -106,7 +107,7 @@ const adapterSource = await readFile('src/artifact-adapters/rvm-test-byte-artifa
 for (const forbidden of ['app.js', 'safe-ui-loader', 'app-loader', 'managed-stage-json-ui-controller', 'managed-stage-rvm-converter', "from 'three'", 'from "three"', 'window.', 'document.', 'createObjectURL']) {
   assert.equal(adapterSource.includes(forbidden), false, `byte adapter must not reference ${forbidden}`);
 }
-for (const runtimePath of ['src/app.js', 'src/safe-ui-loader.js', 'src/app-loader.js', 'src/managed-stage-json-ui-controller.js', 'src/managed-stage-rvm-converter.js']) {
+for (const runtimePath of ['src/app.js', 'src/safe-ui-loader.js', 'src/app-loader.js', ...MANAGED_STAGE_UI_FILES, 'src/managed-stage-rvm-converter.js']) {
   const source = await readFile(runtimePath, 'utf8');
   assert.equal(source.includes('rvm-test-byte-artifact-adapter'), false, `${runtimePath} must not import byte proof adapter`);
 }
