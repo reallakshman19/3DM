@@ -36,6 +36,7 @@ import {
   SUPPORT_MARKER_PRIMITIVE_POLICY_SCHEMA,
   buildSupportMarkerRvmNode
 } from './support-marker-primitive-policy.js?v=bust-cache-4';
+import { buildIsonoteSignageGeometry } from './rvm-vector-text.js?v=bust-cache-4';
 
 export function buildManagedStageRvmExportModel(profile, options = {}) {
   const processingConfig = resolveManagedStageJsonProcessingConfig(profile, options);
@@ -87,7 +88,7 @@ export function buildManagedStageRvmExportModel(profile, options = {}) {
     groupNode(reviewHierarchy.disciplineName, 'DISCIPLINE', 'PIPING', disciplineChildren)
   ]);
   const geometryPrimitiveCount = elements.reduce((sum, node) => sum + node.primitives.length, 0);
-  const annotationPrimitiveCount = annotationNodes.reduce((sum, node) => sum + (node.primitives?.length || 0), 0);
+  const annotationPrimitiveCount = annotationNodes.reduce((sum, node) => sum + countNodePrimitives(node), 0);
   return {
     root,
     rvmMaterialColors: {
@@ -97,7 +98,8 @@ export function buildManagedStageRvmExportModel(profile, options = {}) {
       6: 0xcccccc00,
       7: 0x55555500,
       8: 0xcc990000,
-      9: 0xf8c34a00
+      9: 0xf8c34a00,
+      ...(annotationNodes.length > 0 ? { 29: 0x11182700 } : {})
     },
     audit: {
       schema: 'ManagedStageRvmExportModel.v1',
@@ -374,8 +376,6 @@ function buildManagedStageIsonoteAnnotationNodes(sourceContract, customIsonoteTe
     if (!val || (key === 'NODE' && /^(ISONOTE|NOTE|TEXT)$/i.test(val))) continue;
     customByNode.set(key.replace(/^N(?=\d+$)/, ''), val);
   }
-  const boardReach = Math.max(0.9, Math.min(supportScale * 1.05, 1.85));
-  const boardSizeScale = Math.max(0.85, Math.min(Math.sqrt(supportScale), 1.6));
   const seen = new Set();
   const out = [];
   for (const support of supports) {
@@ -391,19 +391,44 @@ function buildManagedStageIsonoteAnnotationNodes(sourceContract, customIsonoteTe
       || customByNode.get(tag.toUpperCase())
       || String(support?.isonoteText || support?.isonoteRawText || '').trim()
       || `:/${tag} :ISONOTE '${fam}'`;
-    const boardPos = [
-      pos[0] + Math.max(od * 1.35, 150) * boardReach,
-      pos[1] + Math.max(od * 1.25, 140) * boardReach,
-      pos[2]
-    ];
     const safeKey = safeAnnotationName(nodeKey);
-    const stemVec = [boardPos[0] - pos[0], boardPos[1] - pos[1], boardPos[2] - pos[2]];
-    const stemLen = Math.hypot(stemVec[0], stemVec[1], stemVec[2]) || 1;
+    const signage = buildIsonoteSignageGeometry({
+      anchorPoint: pos,
+      tangent: pipeAxisVector(support?.pipeAxis),
+      od,
+      supportScale,
+      rawText: rawNote,
+      supportTag: tag,
+      nodeKey: safeKey,
+      modelUp: [0, 1, 0],
+      isUxml: false,
+      boxMaterial: 9,
+      textMaterial: 29,
+      includeStem: true
+    });
+    const textChild = signage.strokePrimitives.length
+      ? [{
+          name: `ISONOTE_TEXT_NODE_${safeKey}`,
+          reviewName: `ISONOTE_TEXT_NODE_${safeKey}`,
+          material: 29,
+          position: signage.boardPos,
+          attributes: {
+            NAME: `ISONOTE_TEXT_NODE_${safeKey}`,
+            TYPE: 'ISONOTE_TEXT',
+            NODE: nodeKey,
+            SOURCE: 'STAGED_JSON_ISONOTE_TEXT',
+            BOARD_TEXT: rawNote,
+            MATERIAL_ID: '29'
+          },
+          primitives: signage.strokePrimitives,
+          children: []
+        }]
+      : [];
     out.push({
       name: `ISONOTE_BOARD_NODE_${safeKey}`,
       reviewName: `ISONOTE_BOARD_NODE_${safeKey}`,
       material: 9,
-      position: boardPos,
+      position: signage.boardPos,
       attributes: {
         NAME: `ISONOTE_BOARD_NODE_${safeKey}`,
         TYPE: 'ISONOTE_NAME_PLATE',
@@ -414,35 +439,25 @@ function buildManagedStageIsonoteAnnotationNodes(sourceContract, customIsonoteTe
         SUPPORT_SCALE: String(supportScale),
         MATERIAL_ID: '9'
       },
-      primitives: [
-        {
-          kind: 'box',
-          name: `ISONOTE_BOARD_BOX_${safeKey}`,
-          center: boardPos,
-          direction: [0, 0, 1],
-          lengths: [
-            Math.max(od * 2.4, 240) * boardSizeScale,
-            Math.max(od * 0.85, 88) * boardSizeScale,
-            Math.max(od * 0.08, 8) * boardSizeScale
-          ],
-          material: 9,
-          exportedRvmGeometry: true
-        },
-        {
-          kind: 'cylinder',
-          name: `ISONOTE_CALLOUT_STEM_${safeKey}`,
-          center: midpoint(pos, boardPos),
-          direction: [stemVec[0] / stemLen, stemVec[1] / stemLen, stemVec[2] / stemLen],
-          radius: Math.max(od * 0.032, 4.5),
-          length: stemLen,
-          material: 9,
-          exportedRvmGeometry: true
-        }
-      ],
-      children: []
+      primitives: signage.plaquePrimitives,
+      children: textChild
     });
   }
   return out;
+}
+
+function pipeAxisVector(axis) {
+  const s = String(axis || '+X').trim().toUpperCase();
+  const sign = s.startsWith('-') ? -1 : 1;
+  const dim = s.replace(/[+-]/g, '');
+  if (dim === 'Y') return [0, sign, 0];
+  if (dim === 'Z') return [0, 0, sign];
+  return [sign, 0, 0];
+}
+
+function countNodePrimitives(node) {
+  const own = Array.isArray(node?.primitives) ? node.primitives.length : 0;
+  return own + (node?.children || []).reduce((sum, child) => sum + countNodePrimitives(child), 0);
 }
 
 function safeAnnotationName(value) {

@@ -91,6 +91,7 @@ function reviewLabel(node) {
   }
   if (attributes.TYPE === 'NODE') return 'NODE';
   if (attributes.TYPE === 'ISONOTE_NAME_PLATE') return 'ISONOTE';
+  if (attributes.TYPE === 'ISONOTE_TEXT') return 'ISONOTE TEXT';
   if (attributes.ROLE) return toReviewToken(attributes.ROLE, 'GROUP');
   if (attributes.TYPE) return toReviewToken(attributes.TYPE, 'NODE');
   return toReviewToken(node.name, 'NODE');

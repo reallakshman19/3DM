@@ -1,5 +1,6 @@
 import { parseIsonoteExpectedRecords } from './parser.js?v=bust-cache-4';
 import { buildUxmlIsonoteMap } from './uxml-parser.js?v=bust-cache-4';
+import { buildIsonoteSignageGeometry } from './rvm-vector-text.js?v=bust-cache-4';
 import {
   SUPPORT_MARKER_PRIMITIVE_POLICY_SCHEMA,
   buildSupportMarkerRvmNode
@@ -27,6 +28,7 @@ const UXML_RVM_MATERIAL_COLORS = Object.freeze({
   19: '#f2a93b',
   22: '#f05ab9',
   27: '#8fb2d8',
+  29: '#111827',
   31: '#d273ff'
 });
 
@@ -143,7 +145,7 @@ function createAnnotationNodes(model, options, elementByNode) {
   if (shouldEmitIsonotes) {
     const sScale = normalizeSupportScale(options.supportScale);
     const modelUp = resolveModelUpAxis(model);
-    const isZUp = modelUp[2] > 0.5;
+    const restraintByNode = buildRestraintHostIndex(model);
     const sourceEntries = isUxml
       ? [...buildUxmlIsonoteMap(model, customText).entries()]
       : [...(model.isonoteMap?.entries?.() || [])].map(([nodeId, note]) => [
@@ -155,49 +157,46 @@ function createAnnotationNodes(model, options, elementByNode) {
       const node = nodePosition(model, nodeId);
       if (!node) continue;
       const point = pointFromNode(node);
-      const tangent = normalize(localTangent(elementByNode, nodeId));
-      const upDir = perpendicularUp(tangent, modelUp);
-      const rawLat = cross(tangent, upDir);
-      const lateral = vecLength(rawLat) > 1e-6 ? normalize(rawLat) : orthogonal(tangent);
-      const od = localOd(elementByNode, nodeId);
-      const boardReach = isUxml ? Math.max(0.95, Math.min(sScale * 1.1, 1.85)) : 1;
-      const boardScale = isUxml ? Math.max(0.85, Math.min(Math.sqrt(sScale), 1.6)) : 1;
-      const boardPos = isUxml
-        ? add(add(point, scale(lateral, Math.max(od * 1.45, 165) * boardReach)), scale(upDir, Math.max(od * 1.4, 160) * boardReach))
-        : add(add(point, scale(lateral, Math.max(od * 1.6, 170))), [0, Math.max(od * 1.1, 120), 0]);
+      const host = restraintByNode.get(String(nodeId ?? '').trim())
+        || restraintByNode.get(String(Number(nodeId)))
+        || null;
+      const tangent = normalize(host?.hostTangent || localTangent(elementByNode, nodeId));
+      const od = positiveOptional(host?.hostOdMm) ?? localOd(elementByNode, nodeId);
       const noteText = entry.text || '';
-      const boxWide = Math.max(od * 2.6, 260) * boardScale;
-      const boxThin = Math.max(od * 0.08, 8) * boardScale;
-      const boxTall = Math.max(od * 0.9, 95) * boardScale;
-      const primitives = [{
-        kind: 'box',
-        name: safeName(`ISONOTE_BOARD_BOX_${nodeId}`),
-        center: boardPos,
-        direction: [0, 0, 1],
-        lengths: isZUp ? [boxWide, boxThin, boxTall] : [boxWide, boxTall, boxThin],
-        material: MATERIALS.warning
-      }];
-
-      if (isUxml || options.overlayIsonote === true) {
-        const stemVec = sub(boardPos, point);
-        const stemLen = vecLength(stemVec);
-        if (stemLen > 1e-3) {
-          primitives.push({
-            kind: 'cylinder',
-            name: safeName(`ISONOTE_CALLOUT_STEM_${nodeId}`),
-            center: scale(add(point, boardPos), 0.5),
-            direction: normalize(stemVec),
-            radius: Math.max(od * 0.032, 4.5) * Math.min(Math.max(sScale * 0.75, 0.75), 1.6),
-            length: stemLen,
-            material: MATERIALS.warning
-          });
-        }
-      }
+      const signage = buildIsonoteSignageGeometry({
+        anchorPoint: point,
+        tangent,
+        od,
+        supportScale: isUxml ? sScale : 1,
+        rawText: noteText,
+        supportTag: entry.supportTag || '',
+        nodeKey: nodeId,
+        modelUp,
+        isUxml,
+        boxMaterial: MATERIALS.warning,
+        textMaterial: 29,
+        includeStem: isUxml || options.overlayIsonote === true
+      });
+      const textChild = signage.strokePrimitives.length
+        ? [{
+            name: safeName(`ISONOTE_TEXT_NODE_${nodeId}`),
+            material: 29,
+            attributes: {
+              TYPE: 'ISONOTE_TEXT',
+              NODE: /^\d+$/.test(String(nodeId ?? '').trim()) ? String(Number(nodeId)) : String(nodeId ?? ''),
+              BOARD_TEXT: noteText,
+              SOURCE: isUxml ? 'UXML_ISONOTE_TEXT' : 'ISONOTE_TEXT'
+            },
+            primitives: signage.strokePrimitives,
+            children: []
+          }]
+        : [];
 
       const normalizedNodeAttr = /^\d+$/.test(String(nodeId ?? '').trim()) ? String(Number(nodeId)) : String(nodeId ?? '');
       nodes.push({
         name: safeName(`ISONOTE_BOARD_NODE_${nodeId}`),
         material: MATERIALS.warning,
+        position: signage.boardPos,
         attributes: {
           TYPE: 'ISONOTE_NAME_PLATE',
           NODE: normalizedNodeAttr,
@@ -211,8 +210,8 @@ function createAnnotationNodes(model, options, elementByNode) {
             SUPPORT_SCALE: String(sScale)
           } : {})
         },
-        primitives,
-        children: []
+        primitives: signage.plaquePrimitives,
+        children: textChild
       });
     }
   }
@@ -1547,12 +1546,23 @@ function buildElementIndex(model) {
   return index;
 }
 
+function buildRestraintHostIndex(model) {
+  const index = new Map();
+  for (const r of model?.restraints || []) {
+    const key = String(r?.node ?? '').trim();
+    if (!key || index.has(key)) continue;
+    index.set(key, r);
+  }
+  return index;
+}
+
 function nodePosition(model, nodeId) {
-  return model.nodes.get(String(Number(nodeId))) || null;
+  const raw = String(nodeId ?? '').trim();
+  return model.nodes.get(raw) || model.nodes.get(String(Number(nodeId))) || null;
 }
 
 function localTangent(elementByNode, nodeId) {
-  const elements = elementByNode.get(String(Number(nodeId))) || [];
+  const elements = elementByNode.get(String(nodeId ?? '').trim()) || elementByNode.get(String(Number(nodeId))) || [];
   if (!elements.length) return [1, 0, 0];
   const element = elements[0];
   const tangent = [element.dx, element.dy, element.dz];

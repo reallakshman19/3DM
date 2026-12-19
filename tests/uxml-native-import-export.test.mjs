@@ -502,8 +502,12 @@ console.log('5) Testing upgraded VALVE/REDUCER/FLANGE/TEE/OLET geometry, support
     const combinedOut = `${resParser.stdout || ''}\n${resParser.stderr || ''}`;
     const snoutMatch = combinedOut.match(/Snouts\s+(\d+)/);
     const pyrMatch = combinedOut.match(/Pyramids\s+(\d+)/);
+    const boxMatch = combinedOut.match(/Boxes\s+(\d+)/);
+    const cylMatch = combinedOut.match(/Cylinders\s+(\d+)/);
     assert.ok(snoutMatch && Number(snoutMatch[1]) >= 36, `Expected >=36 Snouts (fittings + support arrow heads) in rvmparser output, got: ${snoutMatch?.[0]}`);
     assert.equal(Number(pyrMatch?.[1] || 0), 0, 'UXML RVM uses conical code-7 snout arrowheads (0 code-1 pyramids)');
+    assert.equal(Number(boxMatch?.[1] || 0), 11, 'Expected 11 ISONOTE plaque boxes in rvmparser output');
+    assert.ok(Number(cylMatch?.[1] || 0) >= 600, `Expected >=600 cylinders including 3D vector text strokes, got ${cylMatch?.[0]}`);
   }
 
   // Verify UXML support symbols use conical snout heads (not code-1 pyramids),
@@ -534,17 +538,25 @@ console.log('5) Testing upgraded VALVE/REDUCER/FLANGE/TEE/OLET geometry, support
   assert.equal(baseBoards.length, 0);
   assert.equal(scaledBoards.length, 11);
   assert.ok(scaledBoards.some((b) => b.primitives.some((p) => p.name.includes('ISONOTE_CALLOUT_STEM_'))), 'ISONOTE node includes callout stem cylinder');
+  assert.ok(scaledBoards.every((b) => b.children?.length === 1 && b.children[0].attributes?.TYPE === 'ISONOTE_TEXT' && b.children[0].material === 29), 'Every ISONOTE board emits an ISONOTE_TEXT child node in contrasting material 29');
+  assert.ok(scaledBoards.every((b) => b.children[0].primitives.length >= 15), 'Every ISONOTE_TEXT node contains 3D stroke cylinder primitives');
+  const s02Board = scaledBoards.find((b) => b.attributes?.NODE === '520');
+  const s02Box = s02Board?.primitives?.find((p) => p.kind === 'box');
+  assert.ok(s02Box && (s02Box.center[0] + s02Box.lengths[0] / 2) < 2890, 'Vertical-riser S-02 plaque sits cleanly clear left of 219.1mm vertical pipe');
   assert.ok(scaledIsonoteRes.att.includes("TYPE := 'ISONOTE_NAME_PLATE'"));
   assert.ok(scaledIsonoteRes.att.includes('REST +Z FIELD CHECK'));
   assert.ok(scaledIsonoteRes.att.includes("SUPPORT_SCALE := '2'"));
 
   const scaledScene = createRvmPreviewScene(scaledIsonoteRes.exportModel, { recenter: false, showIsonoteBoards: true });
   const textBoards = [];
+  const strokeHexes = new Set();
   scaledScene.traverse((obj) => {
     if (obj.name?.endsWith('_TEXT_BOARD')) textBoards.push(obj);
+    if (obj.isMesh && obj.name?.startsWith('ISONOTE_TEXT_')) strokeHexes.add(obj.material?.color?.getHexString?.());
   });
   assert.equal(textBoards.length, 11, 'Canvas scene renders all 11 ISONOTE text boards');
   assert.ok(textBoards.every((b) => b.userData?.preserveRvmCalloutLayout === true), 'ISONOTE boards opt out of tiny clamping');
+  assert.equal(strokeHexes.has('111827'), true, 'Canvas renders 3D ISONOTE_TEXT stroke cylinders in dark charcoal 111827');
 
   // Verify StagedJSON BM_CII supports scaling + ISONOTE overlay & color parity
   const bmSource = createBmCiiManagedStageSampleJson();
@@ -554,6 +566,7 @@ console.log('5) Testing upgraded VALVE/REDUCER/FLANGE/TEE/OLET geometry, support
   assert.ok(bmScaled.audit.isonoteBoardCount > 0, 'StagedJSON overlayIsonote emits ISONOTE boards');
   assert.equal(bmScaled.audit.supportScale, 2);
   assert.ok(bmScaled.att.includes("TYPE := 'ISONOTE_NAME_PLATE'"));
+  assert.ok(bmScaled.att.includes("TYPE := 'ISONOTE_TEXT'"));
 
   const bmScaledScene = createRvmPreviewScene(bmScaled.exportModel, { recenter: false, showIsonoteBoards: true });
   const bmBox = [];

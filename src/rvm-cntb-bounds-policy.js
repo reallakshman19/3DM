@@ -1,4 +1,4 @@
-import { buildRvmAxisBasis } from './rvm-axis-basis-policy.js?v=bust-cache-4';
+import { buildRvmAxisBasis, normalizeRvmAxisBasis } from './rvm-axis-basis-policy.js?v=bust-cache-4';
 import { normalizeRvmMaterialId, rvmMaterialIdForNode } from './rvm-material-layer-contract.js?v=bust-cache-4';
 import {
   RVM_CNTB_COORDINATE_LAYOUT,
@@ -168,7 +168,9 @@ function primitiveWorldBbox(primitive, path) {
   if (!primitive || typeof primitive !== 'object') throw new Error(`Invalid RVM primitive at ${path}`);
   const center = vector3(primitive.center, `${path}.center`);
   const direction = primitive.kind === 'sphere' && primitive.direction === undefined ? [0, 0, 1] : primitive.direction;
-  const basis = buildRvmAxisBasis(direction || [0, 0, 1]);
+  const basis = primitive.basis
+    ? normalizeRvmAxisBasis(primitive.basis)
+    : buildRvmAxisBasis(direction || [0, 0, 1]);
   const local = primitiveLocalBbox(primitive, path);
   const corners = bboxCorners(local).map(([x, y, z]) => [
     center[0] + basis.x[0] * x + basis.y[0] * y + basis.z[0] * z,

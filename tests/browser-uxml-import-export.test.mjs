@@ -261,18 +261,21 @@ try {
   const updatedCanvas = await page.evaluate(() => {
     const root = window.__viewerApi?.getModelRoot?.();
     let boards = 0;
+    let vectorStrokes = 0;
     let snouts = 0;
     let supportHeads = 0;
     let hwRims = 0;
     root?.traverse?.((obj) => {
       if (obj.name?.endsWith('_TEXT_BOARD')) boards += 1;
+      if (obj.isMesh && obj.name?.startsWith('ISONOTE_TEXT_')) vectorStrokes += 1;
       if (obj.isMesh && /(_CONICAL_BODY|_WELD_NECK_HUB|_NECK_\d+|_BRANCH_SADDLE|_OLET_SADDLE)$/.test(obj.name || '')) snouts += 1;
       if (obj.isMesh && obj.userData?.primitiveCode === 7 && /_HEAD$/.test(obj.name || '')) supportHeads += 1;
       if (obj.isMesh && /_HW_RIM_\d+$/.test(obj.name || '')) hwRims += 1;
     });
-    return { boards, snouts, supportHeads, hwRims };
+    return { boards, vectorStrokes, snouts, supportHeads, hwRims };
   });
   assert.equal(updatedCanvas.boards, 11, 'Canvas renders all 11 ISONOTE boards when Overlay ISONOTE is enabled');
+  assert.ok(updatedCanvas.vectorStrokes >= 300, `Canvas renders 3D ISONOTE_TEXT stroke cylinders (got ${updatedCanvas.vectorStrokes})`);
   assert.ok(updatedCanvas.snouts >= 8, `Canvas renders upgraded snout geometry on UXML fittings (got ${updatedCanvas.snouts})`);
   assert.ok(updatedCanvas.supportHeads >= 28, `Canvas renders code-7 snout support arrowheads (got ${updatedCanvas.supportHeads})`);
   assert.equal(updatedCanvas.hwRims, 12, 'Canvas renders 12-segment valve handwheel rim');
@@ -281,6 +284,7 @@ try {
   assert.equal(scaledAudit.supportScale, 2);
   assert.equal(scaledAudit.isonoteBoardCount, 11);
   assert.ok(scaledDl[1].bytes.toString('utf8').includes("TYPE := 'ISONOTE_NAME_PLATE'"));
+  assert.ok(scaledDl[1].bytes.toString('utf8').includes("TYPE := 'ISONOTE_TEXT'"));
   assert.ok(scaledDl[1].bytes.toString('utf8').includes("SUPPORT_SCALE := '2'"));
   // Ensure unchecking Overlay ISONOTE removes overlays even while #overlayIsonoteText has text
   await page.click('.workflow-isonote-notes summary');

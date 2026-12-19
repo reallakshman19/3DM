@@ -12,6 +12,7 @@ const PREVIEW_COLORS = {
   holddown: 0xf05ab9,
   spring: 0xd273ff,
   warning: 0xff8c73,
+  isonoteText: 0x111827,
   default: 0xd8e3ee
 };
 
@@ -28,6 +29,7 @@ const MATERIAL_BY_RVM_ID = new Map([
   [19, PREVIEW_COLORS.lineStop],
   [22, PREVIEW_COLORS.holddown],
   [27, PREVIEW_COLORS.rigid],
+  [29, PREVIEW_COLORS.isonoteText],
   [31, PREVIEW_COLORS.spring]
 ]);
 
@@ -222,11 +224,11 @@ function createSphere(primitive, fallbackMaterialId, materialMap) {
   return mesh;
 }
 
-function createBox(primitive, fallbackMaterialId) {
+function createBox(primitive, fallbackMaterialId, materialMap) {
   const lengths = primitive.lengths.map((value) => Number(value));
   const mesh = new THREE.Mesh(
     new THREE.BoxGeometry(lengths[0], lengths[1], lengths[2]),
-    materialFor(primitive, fallbackMaterialId)
+    materialFor(primitive, fallbackMaterialId, materialMap)
   );
   mesh.name = primitive.name;
   mesh.position.copy(v3(primitive.center));
