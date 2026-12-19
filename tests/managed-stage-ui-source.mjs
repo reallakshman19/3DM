@@ -10,5 +10,5 @@ export const MANAGED_STAGE_UI_FILES = Object.freeze([
 
 /** All of its source text, for the tests that check what the panel does or does not contain. */
 export const managedStageUiSource = MANAGED_STAGE_UI_FILES
-  .map((file) => fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'))
+  .map((file) => fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n'))
   .join('\n');
