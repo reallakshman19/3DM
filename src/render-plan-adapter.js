@@ -2,7 +2,7 @@ import {
   assertGeometryContract,
   assertRenderInstruction,
   PipingComponentContractError
-} from './piping-component-contract.js?v=bust-cache-4';
+} from './piping-component-contract.js';
 
 export const RENDER_PLAN_SCHEMA = 'RenderPlan.v1';
 

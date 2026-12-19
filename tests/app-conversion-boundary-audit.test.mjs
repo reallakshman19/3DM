@@ -51,7 +51,7 @@ function assertNoTemporaryLegacyCallerException() {
 
 function assertAppJsDelegatesConversion() {
   const source = readFileSync(join(srcRoot, 'app.js'), 'utf8');
-  assert.match(source, /import\s*\{\s*runAppConversionController\s*\}\s*from\s*['"]\.\/app-run-conversion-controller\.js\?v=professional-viewer-3['"];/);
+  assert.match(source, /import\s*\{\s*runAppConversionController\s*\}\s*from\s*['"]\.\/app-run-conversion-controller\.js(?:\?v=[^'"]+)?['"];/);
   assert.match(source, /async\s+function\s+runConversion\s*\(\)\s*\{\s*await\s+runAppConversionController\s*\(/s);
   assert.doesNotMatch(source, /import\s*\{[^}]*convertInputXmlToGlb[^}]*\}\s*from\s*['"]\.\/converter\.js/);
   assert.doesNotMatch(source, /import\s*\{[^}]*convertInputXmlToRvmAtt[^}]*\}\s*from\s*['"]\.\/rvm-converter\.js/);

@@ -9,7 +9,7 @@
 import {
   BM_CII_MANAGED_STAGE_SAMPLE_NAME,
   createBmCiiManagedStageSampleJson
-} from './managed-stage-bm-cii-json-sample-data.js?v=bust-cache-4';
+} from './managed-stage-bm-cii-json-sample-data.js';
 
 const SAMPLE_CONTROLLER_SCHEMA = 'ManagedStageBmCiiJsonSampleController.v6';
 const SAMPLE_SOURCE_NAME = BM_CII_MANAGED_STAGE_SAMPLE_NAME;
@@ -97,7 +97,7 @@ async function ensureManagedStageJsonApi() {
   if (typeof window.__3D_MARKUP_MANAGED_STAGE_JSON_UI__?.loadText === 'function') {
     return window.__3D_MARKUP_MANAGED_STAGE_JSON_UI__;
   }
-  const module = await import('./managed-stage-json-ui-controller.js?v=bust-cache-7-uxml');
+  const module = await import('./managed-stage-json-ui-controller.js');
   if (typeof module.installManagedStageJsonUi === 'function') return module.installManagedStageJsonUi();
   return window.__3D_MARKUP_MANAGED_STAGE_JSON_UI__;
 }

@@ -5,14 +5,14 @@ if (typeof installGuard === 'function') {
   installGuard({ source: 'app-bundle' });
 }
 
-await import('./app.js?v=bust-cache-4');
-await import('./disable-click-zoom-controller.js?v=bust-cache-4');
-await import('./support-canvas-axis-orbit-controller.js?v=bust-cache-4');
-await import('./support-workbench-fallback-row-controller.js?v=bust-cache-4');
-await import('./marquee-zoom-controller.js?v=bust-cache-4');
+await import('./app.js');
+await import('./disable-click-zoom-controller.js');
+await import('./support-canvas-axis-orbit-controller.js');
+await import('./support-workbench-fallback-row-controller.js');
+await import('./marquee-zoom-controller.js');
 
 try {
-  await import('./fresh-clip-controller.js?v=bust-cache-4');
+  await import('./fresh-clip-controller.js');
 } catch (error) {
   console.warn('[3DMarkupTool] Fresh clip controller skipped inside app bundle.', error);
   window.dispatchEvent(new CustomEvent('viewer:fresh-clip-module-skipped', {

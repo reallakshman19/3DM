@@ -79,7 +79,7 @@ phase('06 RVM primitive kind contract stays fail-closed', () => {
   const compatibility = rvmPrimitiveKindCompatibilityReport();
   assert.equal(compatibility.policy, 'fail-closed');
   assert.deepEqual(compatibility.rhbgObservedPrimitiveCodes, [2, 3, 4, 5, 7, 8, 11]);
-  assert.deepEqual(compatibility.rhbgObservedCodesNotEmitted, [3, 4, 5, 7, 11]);
+  assert.deepEqual(compatibility.rhbgObservedCodesNotEmitted, [3, 5, 11]);
 });
 
 console.log(`[navis-contract] completed in ${((performance.now() - startedAt) / 1000).toFixed(2)} s`);

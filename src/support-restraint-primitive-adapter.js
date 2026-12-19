@@ -1,6 +1,6 @@
-import { resolveSupportRestraintVisualSpec } from './support-restraint-visual-catalog.js?v=bust-cache-4';
-import { ALLOWED_RVM_PRIMITIVE_KINDS } from './rvm-primitive-kind-contract.js?v=bust-cache-4';
-import { assertSafeApproximationPrimitives } from './rvm-safe-primitive-approximation-policy.js?v=bust-cache-4';
+import { resolveSupportRestraintVisualSpec } from './support-restraint-visual-catalog.js';
+import { ALLOWED_RVM_PRIMITIVE_KINDS } from './rvm-primitive-kind-contract.js';
+import { assertSafeApproximationPrimitives } from './rvm-safe-primitive-approximation-policy.js';
 
 const WRITER_SAFE_KINDS = new Set(ALLOWED_RVM_PRIMITIVE_KINDS);
 
@@ -43,9 +43,22 @@ function buildByFamily(record, spec, base) {
   const upDir = restUp || [0, 1, 0];
   const useSnoutHead = Boolean(isUxml);
   const axialLaneDir = Math.abs(dot(upDir, tangent)) < 0.85 ? scale(upDir, -1) : orthogonal(tangent);
+  if (record.notUnderstood || spec.family === 'UNKNOWN_RESTRAINT') {
+    const boxExtent = od * 0.5 * supportScale;
+    return [boxPrimitive(`${prefix}_NOT_UNDERSTOOD_BOX`, add(point, scale(upDir, Math.max(od, 100) * supportScale)), [boxExtent, boxExtent, boxExtent], material, 'UNKNOWN_WARNING_BOX')];
+  }
   if (spec.family === 'REST') {
-    const tip = add(point, scale(upDir, -contactRadius - gap));
-    return arrowTowardTip(`${prefix}_PLUS_Y`, tip, upDir, symbolLength, arrowRadius, material, 'REST_ARROW', useSnoutHead);
+    const restDir = (Array.isArray(record.heldDirections) && record.heldDirections.length)
+      ? normalize(record.heldDirections[0])
+      : upDir;
+    if (record.unilateral === false && !record.userOverridden) {
+      const topTip = add(point, scale(restDir, contactRadius + gap));
+      const bottomTip = add(point, scale(restDir, -contactRadius - gap));
+      return arrowTowardTip(`${prefix}_DOWN`, topTip, scale(restDir, -1), symbolLength, arrowRadius, material, 'REST_TWOWAY_DOWN', useSnoutHead)
+        .concat(arrowTowardTip(`${prefix}_UP`, bottomTip, restDir, symbolLength, arrowRadius, material, 'REST_TWOWAY_UP', useSnoutHead));
+    }
+    const tip = add(point, scale(restDir, -contactRadius - gap));
+    return arrowTowardTip(`${prefix}_PLUS_Y`, tip, restDir, symbolLength, arrowRadius, material, 'REST_ARROW', useSnoutHead);
   }
   if (spec.family === 'HOLDDOWN') {
     const topTip = add(point, scale(upDir, contactRadius + gap));
@@ -54,6 +67,15 @@ function buildByFamily(record, spec, base) {
       .concat(arrowTowardTip(`${prefix}_UP`, bottomTip, upDir, symbolLength, arrowRadius, material, 'HOLDDOWN_UP', useSnoutHead));
   }
   if (spec.family === 'GUIDE') {
+    if (Array.isArray(record.heldDirections) && record.heldDirections.length && !record.userOverridden) {
+      return record.heldDirections.flatMap((rawDir, idx) => {
+        const dir = normalize(rawDir);
+        const plusTip = add(point, scale(dir, contactRadius + gap));
+        const minusTip = add(point, scale(dir, -contactRadius - gap));
+        return arrowTowardTip(`${prefix}_PLUS_${idx + 1}`, plusTip, scale(dir, -1), symbolLength, arrowRadius, material, `GUIDE_PLUS_${idx + 1}`, useSnoutHead)
+          .concat(arrowTowardTip(`${prefix}_MINUS_${idx + 1}`, minusTip, dir, symbolLength, arrowRadius, material, `GUIDE_MINUS_${idx + 1}`, useSnoutHead));
+      });
+    }
     return guideAxesForTangent(tangent, upDir).flatMap((axis) => {
       const dir = axisVector(`+${axis}`);
       const plusTip = add(point, scale(dir, contactRadius + gap));
@@ -63,7 +85,10 @@ function buildByFamily(record, spec, base) {
     });
   }
   if (spec.family === 'LINE_STOP' || spec.family === 'LIMIT_STOP') {
-    return axialPair(prefix, point, tangent, base.visualLane, gap, symbolLength, arrowRadius, material, spec.family, axialLaneDir, useSnoutHead);
+    const axTangent = (Array.isArray(record.heldDirections) && record.heldDirections.length && !record.userOverridden)
+      ? normalize(record.heldDirections[0])
+      : tangent;
+    return axialPair(prefix, point, axTangent, base.visualLane, gap, symbolLength, arrowRadius, material, spec.family, axialLaneDir, useSnoutHead);
   }
   if (spec.family === 'ANCHOR') {
     const anchorAxLane = isUxml
@@ -83,6 +108,21 @@ function buildByFamily(record, spec, base) {
     return axial.concat(lateral);
   }
   if (spec.family === 'AXIS_RESTRAINT') {
+    if (Array.isArray(record.heldDirections) && record.heldDirections.length && !record.userOverridden) {
+      const dir = normalize(record.heldDirections[0]);
+      const parallel = Math.abs(dot(dir, tangent)) > 0.85;
+      const lane = parallel ? scale(axialLaneDir, base.visualLane) : [0, 0, 0];
+      const radialDist = parallel ? (gap > 0 ? gap / 2 : 0) : (contactRadius + gap);
+      const axisKey = String(record.axis || 'AXIS').replace(/[^A-Za-z0-9_+-]+/g, '_');
+      if (record.unilateral === false) {
+        const plusTip = add(add(point, lane), scale(dir, radialDist));
+        const minusTip = add(add(point, lane), scale(dir, -radialDist));
+        return arrowTowardTip(`${prefix}_${axisKey}_POS`, plusTip, scale(dir, -1), symbolLength, arrowRadius, material, 'AXIS_RESTRAINT_TWOWAY_POS', useSnoutHead)
+          .concat(arrowTowardTip(`${prefix}_${axisKey}_NEG`, minusTip, dir, symbolLength, arrowRadius, material, 'AXIS_RESTRAINT_TWOWAY_NEG', useSnoutHead));
+      }
+      const pushTip = add(add(point, lane), scale(dir, -radialDist));
+      return arrowTowardTip(`${prefix}_${axisKey}`, pushTip, dir, symbolLength, arrowRadius, material, 'AXIS_RESTRAINT_PUSH', useSnoutHead);
+    }
     const dir = axisVector(record.axis || record.signAxis || '+X');
     const parallel = Math.abs(dot(dir, tangent)) > 0.85;
     const lane = parallel ? scale(axialLaneDir, base.visualLane) : [0, 0, 0];
@@ -108,11 +148,11 @@ function normalizeContext(record, context, spec) {
   const symbolLength = Math.max(od * spec.symbolLengthFactor, spec.minimumSymbolLength) * supportScale;
   const arrowRadius = Math.max(od * spec.arrowRadiusFactor, spec.minimumArrowRadius) * supportScale;
   const axisToken = String(record?.axis || context.axis || '').trim().toUpperCase();
-  const restUp = axisToken === 'GLOBAL_Z' || axisToken === '+Z' || axisToken === '-Z' || axisToken === 'Z'
+  const restUp = isUxml
     ? [0, 0, 1]
-    : (axisToken === 'GLOBAL_Y' || axisToken === '+Y' || axisToken === '-Y' || axisToken === 'Y'
-      ? [0, 1, 0]
-      : (Array.isArray(context.modelUp) ? context.modelUp : [0, 1, 0]));
+    : (Array.isArray(context.modelUp)
+      ? context.modelUp
+      : (/^(?:GLOBAL_|[+-])?Z$/.test(axisToken) ? [0, 0, 1] : [0, 1, 0]));
   const safeNode = String(record?.node ?? context.node ?? 'NODE').replace(/[^A-Za-z0-9_+-]+/g, '_');
   const sourceClass = String(record?.sourceClass || context.sourceClass || 'SUPPORT').replace(/[^A-Za-z0-9_+-]+/g, '_');
   return {

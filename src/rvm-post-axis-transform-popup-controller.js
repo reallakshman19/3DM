@@ -4,7 +4,7 @@ import {
   RVM_POST_AXIS_TRANSFORM_SCHEMA,
   matrixSummary,
   resolveRvmPostAxisTransformConfig
-} from './rvm-post-axis-transform.js?v=bust-cache-4';
+} from './rvm-post-axis-transform.js';
 
 const POPUP_SCHEMA = 'RvmPostAxisTransformPopupController.v2';
 const STORAGE_KEY = 'managedStage.rvmPostAxisTransform.v1';

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getModelRoot, objectId, resolveSafeHideTarget } from './static-selection-resolver.js?v=bust-cache-4';
+import { getModelRoot, objectId, resolveSafeHideTarget } from './static-selection-resolver.js';
 
 const VERSION = 'selection-first-tools-20260620';
 const PICK_CLASS = 'canvas-review-pick-active';
@@ -288,7 +288,7 @@ function toggleSelection(target) {
   const next = exists ? current.filter((item) => item !== safe) : current.concat(safe);
   setSelection(next, { source: exists ? 'ctrl-click-remove' : 'ctrl-click-add' });
   setPrimarySelection(next[next.length - 1] || null);
-  setStatus(`Selected ${next.length} component${next.length === 1 ? '' : 's'} â€” choose Box, Hide, or Isolate`);
+  setStatus(`Selected ${next.length} component${next.length === 1 ? '' : 's'} — choose Box, Hide, or Isolate`);
   return true;
 }
 
@@ -437,7 +437,7 @@ function applyVisibility(mode, targets, source = 'visibility') {
   window.dispatchEvent(new CustomEvent('viewer:visibility-tools', {
     detail: { action: mode, source, resolver: 'selection-first-tools', selectedIds: safeTargets.map(objectId).filter(Boolean), selectedCount: safeTargets.length, active: true }
   }));
-  setStatus(`${mode === 'hide' ? 'Hidden' : 'Isolated'} ${safeTargets.length} selected component${safeTargets.length === 1 ? '' : 's'} â€” Reset or Show All restores`);
+  setStatus(`${mode === 'hide' ? 'Hidden' : 'Isolated'} ${safeTargets.length} selected component${safeTargets.length === 1 ? '' : 's'} — Reset or Show All restores`);
   return true;
 }
 

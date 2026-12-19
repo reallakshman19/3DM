@@ -1,4 +1,4 @@
-import { appendManagedStageVisibleFallback } from './managed-stage-visible-fallback.js?v=bust-cache-4';
+import { appendManagedStageVisibleFallback } from './managed-stage-visible-fallback.js';
 
 const PATCH_SCHEMA = 'ManagedStageVisibleFallbackPatch.v2';
 let lastJsonSourcePromise = null;

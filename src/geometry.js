@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { resolveSupportRestraintVisualSpec } from './support-restraint-visual-catalog.js?v=bust-cache-4';
-import { buildSupportRestraintPrimitiveRecords, assertSupportRestraintWriterSafePrimitives } from './support-restraint-primitive-adapter.js?v=bust-cache-4';
+import { resolveSupportRestraintVisualSpec } from './support-restraint-visual-catalog.js';
+import { buildSupportRestraintPrimitiveRecords, assertSupportRestraintWriterSafePrimitives } from './support-restraint-primitive-adapter.js';
 
 export const COLORS = { pipe: 0xf0f4f8, rigid: 0x8fb2d8, valve: 0x21d4c4, bend: 0x67d4ef, rest: 0xf8c34a, guide: 0x18d5c0, lineStop: 0xf2a93b, holddown: 0xf05ab9, spring: 0xd273ff, warning: 0xff8c73, isonote: 0x211b2e, node: 0x66c8ff, text: 0xffffff };
 

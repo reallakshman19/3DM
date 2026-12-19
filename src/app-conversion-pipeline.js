@@ -1,7 +1,7 @@
-import { convertInputXmlToGlb as defaultConvertInputXmlToGlb } from './converter.js?v=bust-cache-4';
-import { convertInputXmlToRvmAtt as defaultConvertInputXmlToRvmAtt } from './rvm-converter.js?v=bust-cache-7-uxml';
-import { createRvmPreviewScene as defaultCreateRvmPreviewScene } from './rvm-preview.js?v=bust-cache-7-uxml';
-import { convertInputXmlToGlbWithPipingShadow } from './converter-shadow-diagnostics.js?v=bust-cache-4';
+import { convertInputXmlToGlb as defaultConvertInputXmlToGlb } from './converter.js';
+import { convertInputXmlToRvmAtt as defaultConvertInputXmlToRvmAtt } from './rvm-converter.js';
+import { createRvmPreviewScene as defaultCreateRvmPreviewScene } from './rvm-preview.js';
+import { convertInputXmlToGlbWithPipingShadow } from './converter-shadow-diagnostics.js';
 
 export const APP_CONVERSION_PIPELINE_SCHEMA = 'AppConversionPipeline.v1';
 

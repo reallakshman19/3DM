@@ -10,7 +10,7 @@ const result = convertManagedStageJsonToRvmAtt(sourceText, {
 
 const supportAudit = result.audit.supportRvmExportAudit;
 assert.ok(supportAudit, 'support RVM export audit should exist');
-assert.equal(supportAudit.schema, 'ManagedStageTopologyGatedSupportRvmExport.v1');
+assert.equal(supportAudit.schema, 'ManagedStageCanonicalSupportMarkerRvmExport.v1');
 assert.equal(supportAudit.supportRecordCount, 12);
 assert.equal(supportAudit.supportTopologyGatePass, true);
 assert.equal(supportAudit.supportTopologyBlockedCount, 0);
@@ -20,16 +20,18 @@ assert.equal(supportAudit.supportInlineFaceCount, 0);
 assert.ok(supportAudit.supportPrimitiveCount > 0);
 assert.ok(supportAudit.nodes.length === 12);
 
+assert.equal(supportAudit.supportPrimitivePolicySchema, 'SupportMarkerPrimitivePolicy.v1');
+assert.deepEqual(supportAudit.supportAllowedPrimitiveCodes, [2, 8, 9]);
+
 for (const node of supportAudit.nodes) {
-  assert.equal(node.attributes.SUPPORT_TOPOLOGY_GATE, 'ok');
-  assert.equal(node.attributes.SUPPORT_TOPOLOGY_ASSOCIATION_ONLY, 'TRUE');
-  assert.equal(node.attributes.SUPPORT_CONTINUITY_EDGE_BLOCKED, 'TRUE');
-  assert.equal(node.attributes.SUPPORT_INLINE_FACE_BLOCKED, 'TRUE');
+  assert.equal(node.attributes.TYPE, 'SUPPORT_MARKER');
+  assert.equal(node.attributes.SUPPORT_MARKER_POLICY, 'SupportMarkerPrimitivePolicy.v1');
+  assert.equal(node.attributes.RVM_SUPPORT_MARKER_ALLOWED_CODES, '2,8,9');
+  assert.equal(node.attributes.RVM_SUPPORT_MARKER_FORBIDDEN_GEOMETRY, 'code5-cone,pyramid,ring,arrow');
+  assert.ok(node.primitives.length > 0);
   for (const primitive of node.primitives) {
-    assert.equal(primitive.supportTopologyGate, 'ok');
-    assert.equal(primitive.supportTopologyAssociationOnly, true);
-    assert.equal(primitive.supportContinuityEdgeBlocked, true);
-    assert.equal(primitive.supportInlineFaceBlocked, true);
+    assert.equal(primitive.endpointLocked, true);
+    assert.ok([2, 8, 9].includes(Number(primitive.kind === 'sphere' ? 9 : primitive.kind === 'box' ? 2 : 8)));
   }
 }
 

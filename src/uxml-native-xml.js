@@ -1,3 +1,13 @@
+import {
+  AXES_VERSION,
+  UxmlAxesError,
+  axesBlock,
+  readAxes,
+  toStored,
+  problems
+} from '../vendor/uxml-axes/uxml-axes.mjs';
+import { LENGTH_UNIT_FACTORS } from './length-units.js';
+
 export const SUPPORTED_UXML_SCHEMA_VERSIONS = Object.freeze(['uxml-topology-v1']);
 export const SUPPORTED_UXML_PROFILES = Object.freeze(['UXML-TOPOLOGY-FULL']);
 
@@ -525,3 +535,175 @@ export function parseNativeUxmlXml(rawText) {
 
   return doc;
 }
+
+function cloneJsonValue(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function escapeXmlAttr(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function turnVectorWithUp(value, up) {
+  if (!value) return value;
+  if (Array.isArray(value) && value.length >= 3) {
+    const x = Number(value[0]);
+    const y = Number(value[1]);
+    const z = Number(value[2]);
+    if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+      const turned = toStored({ x, y, z }, up);
+      return [turned.x, turned.y, turned.z, ...value.slice(3)];
+    }
+    return value;
+  }
+  if (typeof value === 'object') {
+    const x = Number(value.x ?? value.X);
+    const y = Number(value.y ?? value.Y);
+    const z = Number(value.z ?? value.Z);
+    if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+      return toStored({ x, y, z }, up);
+    }
+  }
+  return value;
+}
+
+/**
+ * Ensures doc satisfies uxml-axes/1 write rules without modifying existing header.axes,
+ * unknown header fields, or unknown support kinds (such as LIMITSTOP / HANGER).
+ */
+export function prepareUxmlDocumentForAxesWrite(doc, options = {}) {
+  if (!doc || typeof doc !== 'object') {
+    throw new Error('Invalid UXML document: expected object.');
+  }
+  const out = cloneJsonValue(doc);
+  const axesInfo = readAxes(out);
+  if (!axesInfo.stated) {
+    const baseHeader = out.header && typeof out.header === 'object' && !Array.isArray(out.header)
+      ? out.header
+      : {};
+    out.header = {
+      ...baseHeader,
+      axes: options.axesBlock || axesBlock(options.format || 'UXML without axes', '+Z', options.plantNorth ?? null)
+    };
+  }
+  storeCoordinatesInMm(out);
+  return out;
+}
+
+/**
+ * header.axes promises millimetres. Points of a document in another unit are converted; lengths and
+ * bores keep their numbers, with the unit they were in written out, because they used to inherit it.
+ */
+function storeCoordinatesInMm(doc) {
+  const stated = String(doc.units?.coordinates ?? '').trim();
+  if (!stated) return;
+  const factor = LENGTH_UNIT_FACTORS[stated.toUpperCase()];
+  if (!factor) throw new Error(`Unsupported unit "${stated}" in Units.coordinates.`);
+  if (factor === 1) return;
+  for (const item of [...(doc.anchors || []), ...(doc.ports || [])]) {
+    const { point } = item || {};
+    if (Array.isArray(point)) item.point = point.map((value) => Number(value) * factor);
+    else if (point && typeof point === 'object') {
+      item.point = { ...point, x: Number(point.x) * factor, y: Number(point.y) * factor, z: Number(point.z) * factor };
+    }
+  }
+  doc.units = { ...doc.units, coordinates: 'MM', length: doc.units.length || stated, bore: doc.units.bore || stated };
+}
+
+/**
+ * Turns all UXML coordinates and direction vectors from source vertical axis ('+Y' or '+Z')
+ * into canonical stored axes ('+Z' up, X/Y level, mm) and records header.axes.
+ */
+export function convertSourceTopologyToStoredUxml(doc, options = {}) {
+  if (!doc || typeof doc !== 'object') {
+    throw new Error('Invalid UXML topology document: expected object.');
+  }
+  const up = options.up || doc?.header?.axes?.source?.up || '+Z';
+  const format = options.format || doc?.header?.axes?.source?.format || doc?.header?.createdBy || 'UXML';
+  const plantNorth = options.plantNorth !== undefined ? options.plantNorth : (doc?.header?.axes?.source?.plantNorth ?? null);
+  const block = axesBlock(format, up, plantNorth);
+  const out = cloneJsonValue(doc);
+  const baseHeader = out.header && typeof out.header === 'object' && !Array.isArray(out.header)
+    ? out.header
+    : {};
+  out.header = { ...baseHeader, axes: block };
+  out.schemaVersion = out.schemaVersion || SUPPORTED_UXML_SCHEMA_VERSIONS[0];
+  out.profile = out.profile || SUPPORTED_UXML_PROFILES[0];
+
+  for (const anchor of out.anchors || []) {
+    if (anchor && anchor.point) anchor.point = turnVectorWithUp(anchor.point, up);
+  }
+  for (const port of out.ports || []) {
+    if (!port || typeof port !== 'object') continue;
+    if (port.point) port.point = turnVectorWithUp(port.point, up);
+    if (port.direction) port.direction = turnVectorWithUp(port.direction, up);
+    if (port.normal) port.normal = turnVectorWithUp(port.normal, up);
+  }
+  for (const comp of out.components || []) {
+    if (!comp || typeof comp !== 'object') continue;
+    for (const key of ['direction', 'axisVector', 'operatorDir', 'branchDirection']) {
+      if (comp[key]) comp[key] = turnVectorWithUp(comp[key], up);
+    }
+    const eng = comp.derived?.engineeringGeometry;
+    if (eng && typeof eng === 'object') {
+      for (const key of ['operatorDir', 'branchDirection', 'bendNormal']) {
+        if (eng[key]) eng[key] = turnVectorWithUp(eng[key], up);
+      }
+    }
+  }
+  for (const sup of out.supports || []) {
+    if (!sup || typeof sup !== 'object') continue;
+    const rows = [sup.restraint, ...(sup.restraint?.additionalRestraints || []), ...(sup.restraints || [])];
+    for (const r of rows) {
+      if (!r || typeof r !== 'object') continue;
+      if (r.vector) r.vector = turnVectorWithUp(r.vector, up);
+      if (r.reference) r.reference = turnVectorWithUp(r.reference, up);
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Serializes a uxml-topology-v1 document back to native <UXML> XML while enforcing
+ * uxml-axes/1 header.axes persistence and lossless section preservation.
+ */
+export function serializeNativeUxmlXml(doc, options = {}) {
+  const prepared = prepareUxmlDocumentForAxesWrite(doc, options);
+  const schemaVersion = String(prepared.schemaVersion || SUPPORTED_UXML_SCHEMA_VERSIONS[0]);
+  const profile = String(prepared.profile || SUPPORTED_UXML_PROFILES[0]);
+  if (!SUPPORTED_UXML_SCHEMA_VERSIONS.includes(schemaVersion)) {
+    throw new SyntaxError(`Unsupported UXML schemaVersion "${schemaVersion}" for native XML export`);
+  }
+  if (!SUPPORTED_UXML_PROFILES.includes(profile)) {
+    throw new SyntaxError(`Unsupported UXML profile "${profile}" for native XML export`);
+  }
+
+  const lines = [`<UXML schemaVersion="${escapeXmlAttr(schemaVersion)}" profile="${escapeXmlAttr(profile)}">`];
+  for (const [tagName, key] of Object.entries(UXML_OBJECT_SECTIONS)) {
+    if (prepared[key] && typeof prepared[key] === 'object') {
+      lines.push(`  <${tagName} data="${escapeXmlAttr(JSON.stringify(prepared[key]))}"/>`);
+    }
+  }
+  for (const [tagName, key] of Object.entries(UXML_ARRAY_SECTIONS)) {
+    const arr = Array.isArray(prepared[key]) ? prepared[key] : [];
+    if (!arr.length) {
+      lines.push(`  <${tagName}></${tagName}>`);
+    } else {
+      lines.push(`  <${tagName}>`);
+      for (const item of arr) {
+        lines.push(`    <Item data="${escapeXmlAttr(JSON.stringify(item))}"/>`);
+      }
+      lines.push(`  </${tagName}>`);
+    }
+  }
+  lines.push('</UXML>');
+  return lines.join('\n');
+}
+
+export { AXES_VERSION, UxmlAxesError, axesBlock, readAxes, toStored, problems };

@@ -2,7 +2,7 @@ import {
   DEFAULT_SUPPORT_RESTRAINT_TYPE_RULES,
   loadSupportRestraintTypeRules,
   saveSupportRestraintTypeRules
-} from './support-restraint-type-mapper.js?v=bust-cache-4';
+} from './support-restraint-type-mapper.js';
 
 const WORKBENCH_SCHEMA = 'SupportMappingIsonoteWorkbench.v3';
 const BASIS = Object.freeze({ INPUTXML: 'stagedJson', ISONOTE: 'isonote' });

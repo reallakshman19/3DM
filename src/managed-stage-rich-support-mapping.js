@@ -1,6 +1,6 @@
 import { assertRichTopologyManagedStageJson } from './managed-stage-rich-topology-intake.js';
 import { assertRichTopologySourceInventory } from './managed-stage-rich-topology-inventory.js';
-import { assertRichTopologyGeometryContract } from './managed-stage-rich-topology-contract.js?v=bust-cache-5';
+import { assertRichTopologyGeometryContract } from './managed-stage-rich-topology-contract.js';
 import {
   parseStagedJsonSourceContract,
   assertStagedJsonSourceContract

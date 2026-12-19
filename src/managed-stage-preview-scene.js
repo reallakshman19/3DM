@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { cylinderBetween, mat } from './geometry.js?v=bust-cache-4';
-import { createManagedStageSupportPreviewObject, MANAGED_STAGE_SUPPORT_VISUAL_POLICY } from './managed-stage-support-visual-resolver.js?v=bust-cache-4';
+import { cylinderBetween, mat } from './geometry.js';
+import { createManagedStageSupportPreviewObject, MANAGED_STAGE_SUPPORT_VISUAL_POLICY } from './managed-stage-support-visual-resolver.js';
 
 const PREVIEW_SCHEMA = 'ManagedStageRawPreview.v1';
 const COORDINATE_AUDIT_SCHEMA = 'ManagedStageCoordinateAudit.v1';

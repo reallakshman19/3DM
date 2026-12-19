@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { mat } from './geometry.js?v=bust-cache-4';
-import { buildSupportMarkerRvmNode } from './support-marker-primitive-policy.js?v=bust-cache-4';
+import { mat } from './geometry.js';
+import { buildSupportMarkerRvmNode } from './support-marker-primitive-policy.js';
 
 const EPS_MM = 0.001;
 const SUPPORT_CONE_RADIAL_SEGMENTS = 8;

@@ -144,10 +144,10 @@ assert.match(attText, /RVM_CATALOGUE_PARITY := 'TRUE'/, 'ATT must expose RVM cat
 
 assert.match(rvmWriterSource, /Unsupported RVM primitive kind/, 'RVM writer must continue rejecting unsupported primitive kinds explicitly.');
 assert.match(rvmWriterSource, /rvmPrimitiveCodeForKind/, 'RVM writer must use the central primitive-kind contract.');
-assert.match(primitiveKindContractSource, /pyramid:\s*1/, 'RVM primitive contract must keep pyramid support.');
-assert.match(primitiveKindContractSource, /box:\s*2/, 'RVM primitive contract must keep box support.');
-assert.match(primitiveKindContractSource, /cylinder:\s*8/, 'RVM primitive contract must keep cylinder support.');
-assert.match(primitiveKindContractSource, /sphere:\s*9/, 'RVM primitive contract must keep sphere support.');
+assert.match(primitiveKindContractSource, /pyramid:\s*Object\.freeze\(\{\s*code:\s*1\b/, 'RVM primitive contract must keep pyramid support.');
+assert.match(primitiveKindContractSource, /box:\s*Object\.freeze\(\{\s*code:\s*2\b/, 'RVM primitive contract must keep box support.');
+assert.match(primitiveKindContractSource, /cylinder:\s*Object\.freeze\(\{\s*code:\s*8\b/, 'RVM primitive contract must keep cylinder support.');
+assert.match(primitiveKindContractSource, /sphere:\s*Object\.freeze\(\{\s*code:\s*9\b/, 'RVM primitive contract must keep sphere support.');
 
 assert.match(translatorSource, /buildValveFlangePrimitiveAdapterPlan/, 'Translator must consume the C2 shared adapter plan.');
 assert.match(translatorSource, /RVM_CATALOGUE_SUPPORTED_PRIMITIVE_KINDS/, 'Translator must declare writer-supported primitive kinds.');

@@ -1,3 +1,5 @@
+import { upAxisOfVector } from './view-up.js';
+
 const CONTROLLER_SCHEMA = 'ManagedStageJsonUiController.v5';
 const MANAGED_STAGE_SCHEMA = 'inputxml-managed-stage/v1';
 const MANAGED_STAGE_PROFILE = 'AVEVA_JSON_FOR_3D_RVM_VIEWER';
@@ -58,7 +60,9 @@ const managedStageUiState = {
   sourceName: '',
   basename: 'managed-stage',
   artifact: null,
-  modelRoot: null
+  modelRoot: null,
+  protocol3dActive: false,
+  supportOverrides: {}
 };
 
 let activeLoadSeq = 0;
@@ -66,6 +70,8 @@ let isConverting = false;
 let displayReconvertTimer = null;
 let managedStageRuntimeModulesPromise = null;
 let uxmlRuntimeModulesPromise = null;
+let graphicProtocolModulesPromise = null;
+let glbExporterModulesPromise = null;
 
 installManagedStageJsonUi();
 
@@ -86,6 +92,7 @@ export function installManagedStageJsonUi() {
   installManagedStageButtonInterceptors(modelFileInput);
   installConversionDisplayControls();
   installBrowserCylinderCode8PilotPanel();
+  installSupportResolutionUiBridge();
   const api = {
     schema: CONTROLLER_SCHEMA,
     loadText: loadUnifiedSourceText,
@@ -95,14 +102,25 @@ export function installManagedStageJsonUi() {
     getActiveSourceName: () => managedStageUiState.sourceName,
     getActiveSourceKind: () => managedStageUiState.sourceKind,
     getConversionDisplayOptions: readConversionDisplayOptions,
+    getSupportOverrides: () => ({ ...managedStageUiState.supportOverrides }),
+    applySupportOverride: (detail) => applySupportOverrideAndReconvert(detail),
+    clearSupportOverrides: () => clearAllSupportOverridesAndReconvert(),
     reconvertActiveModel: () => (managedStageUiState.sourceText
-      ? loadUnifiedSourceText(managedStageUiState.sourceText, managedStageUiState.sourceName || 'model.uxml')
+      ? loadUnifiedSourceText(managedStageUiState.sourceText, managedStageUiState.sourceName || 'model.uxml', { preserveSupportOverrides: true, preserveProtocol3d: managedStageUiState.protocol3dActive })
       : Promise.resolve(null)),
     isConverting: () => isConverting,
     getPilotActionModel: getBrowserCylinderCode8PilotActionModel,
     getPipeBendPilotActionModel: getBrowserPipeBendPilotActionModel,
     getPipeBendFlangePilotActionModel: getBrowserPipeBendFlangePilotActionModel,
     getValvePilotActionModel: getBrowserValvePilotActionModel,
+    exportActiveSvg: (view, options) => renderActiveGraphicSvg(view, options),
+    downloadActiveSvg: (view, options) => downloadActiveGraphicSvg(view, options),
+    previewActiveSvg: (view, options) => openActiveSvgPreviewDialog(view, options),
+    exportActiveGlb: (options) => exportActiveGlbBuffer(options),
+    downloadActiveGlb: (options) => downloadActiveGlb(options),
+    exportActiveUxml: (options) => exportActiveUxmlXml(options),
+    downloadActiveUxml: (options) => downloadActiveUxmlXml(options),
+    toggleProtocol3dPreview: (forceState) => toggleProtocol3dViewport(forceState),
     generateCylinderCode8PilotExport: () => runBrowserCylinderCode8PilotExport(true),
     generatePipeBendPilotExport: () => runBrowserPipeBendPilotExport(true),
     generatePipeBendFlangePilotPackage: () => runBrowserPipeBendFlangePilotExport(true),
@@ -159,7 +177,9 @@ function snapshotState() {
     sourceName: managedStageUiState.sourceName,
     basename: managedStageUiState.basename,
     artifact: managedStageUiState.artifact,
-    modelRoot: managedStageUiState.modelRoot
+    modelRoot: managedStageUiState.modelRoot,
+    protocol3dActive: Boolean(managedStageUiState.protocol3dActive),
+    supportOverrides: { ...(managedStageUiState.supportOverrides || {}) }
   };
 }
 
@@ -171,6 +191,15 @@ function restoreState(snapshot) {
   managedStageUiState.basename = snapshot.basename;
   managedStageUiState.artifact = snapshot.artifact;
   managedStageUiState.modelRoot = snapshot.modelRoot;
+  managedStageUiState.protocol3dActive = Boolean(snapshot.protocol3dActive);
+  managedStageUiState.supportOverrides = { ...(snapshot.supportOverrides || {}) };
+}
+
+/** Support overrides and the vertical axis answer one source only; support ids repeat from file to file. */
+function forgetSourceAnswers() {
+  managedStageUiState.supportOverrides = {};
+  const upSelect = document.getElementById('inputXmlUpSelect');
+  if (upSelect) upSelect.value = 'auto';
 }
 
 async function loadUnifiedSourceFile(file) {
@@ -188,6 +217,7 @@ async function loadUnifiedSourceFile(file) {
   try {
     const sourceText = await file.text();
     if (seq !== activeLoadSeq) return null;
+    if (sourceText !== prior.sourceText || sourceName !== prior.sourceName) forgetSourceAnswers();
     return await processSourceTextWithSeq(sourceText, sourceName, seq, prior);
   } catch (error) {
     handleLoadFailure(error, sourceName, seq, prior);
@@ -197,10 +227,13 @@ async function loadUnifiedSourceFile(file) {
   }
 }
 
-async function loadUnifiedSourceText(sourceText, sourceName = 'BM_CII_INPUT_managed_stage.json') {
+async function loadUnifiedSourceText(sourceText, sourceName = 'BM_CII_INPUT_managed_stage.json', loadOptions = {}) {
   cancelPendingDisplayReconvert();
   const seq = ++activeLoadSeq;
   const prior = snapshotState();
+  const isNewSource = sourceText !== prior.sourceText || sourceName !== prior.sourceName;
+  if (isNewSource && loadOptions.preserveSupportOverrides !== true) forgetSourceAnswers();
+  const keepProtocol3d = Boolean(loadOptions.preserveProtocol3d && prior.protocol3dActive);
   isConverting = true;
   setDownloadsDisabledDuringConversion(true);
   updateInputStatus(`Loading ${sourceName}...`);
@@ -209,7 +242,11 @@ async function loadUnifiedSourceText(sourceText, sourceName = 'BM_CII_INPUT_mana
   window.dispatchEvent(new CustomEvent('viewer:conversion-started', { detail: { sourceName } }));
 
   try {
-    return await processSourceTextWithSeq(sourceText, sourceName, seq, prior);
+    const artifact = await processSourceTextWithSeq(sourceText, sourceName, seq, prior);
+    if (artifact && keepProtocol3d && seq === activeLoadSeq && artifact.graphicProtocol?.items?.length) {
+      await toggleProtocol3dViewport(true);
+    }
+    return artifact;
   } catch (error) {
     handleLoadFailure(error, sourceName, seq, prior);
     throw error;
@@ -256,7 +293,8 @@ async function runUxmlConversion(sourceText, sourceName, seq, detected) {
     supportScale: displayOpts.supportScale,
     overlayIsonote: displayOpts.overlayIsonote,
     isonoteBoards: displayOpts.overlayIsonote,
-    isonoteText: displayOpts.isonoteText
+    isonoteText: displayOpts.isonoteText,
+    supportOverrides: managedStageUiState.supportOverrides
   });
   if (seq !== activeLoadSeq) return null;
 
@@ -286,6 +324,7 @@ async function runUxmlConversion(sourceText, sourceName, seq, detected) {
   managedStageUiState.sourceText = sourceText;
   managedStageUiState.sourceName = sourceName;
   managedStageUiState.basename = nextBasename;
+  managedStageUiState.protocol3dActive = false;
   managedStageUiState.artifact = {
     sourceKind: 'UXML',
     sourceTransport: detected.transport,
@@ -296,10 +335,12 @@ async function runUxmlConversion(sourceText, sourceName, seq, detected) {
     att: result.att,
     audit: result.audit,
     exportModel: result.exportModel,
+    graphicProtocol: result.graphicProtocol || null,
     model: result.model,
     previewScene,
     previewPipeline: 'exported-rvm-export-model-geometry'
   };
+  previewScene.userData.graphicMappingProtocol = result.audit?.graphicMappingProtocol || null;
 
   showManagedStagePreview(previewScene, 'uxml-rvm');
   enableManagedStageDownloads('UXML');
@@ -352,6 +393,7 @@ async function runStagedJsonConversion(sourceText, sourceName, seq, detected) {
     ...managedStageRvmOptions(sourceName),
     supportScale: displayOpts.supportScale,
     overlayIsonote: displayOpts.overlayIsonote,
+    supportOverrides: managedStageUiState.supportOverrides,
     ...(displayOpts.isonoteText ? { isonoteText: displayOpts.isonoteText } : {})
   };
   const result = convertManagedStageJsonToRvmAtt(sourceText, options);
@@ -396,6 +438,7 @@ async function runStagedJsonConversion(sourceText, sourceName, seq, detected) {
   managedStageUiState.sourceText = sourceText;
   managedStageUiState.sourceName = sourceName;
   managedStageUiState.basename = nextBasename;
+  managedStageUiState.protocol3dActive = false;
   managedStageUiState.artifact = {
     sourceKind: 'stagedJson',
     sourceText,
@@ -405,6 +448,7 @@ async function runStagedJsonConversion(sourceText, sourceName, seq, detected) {
     att: result.att,
     audit: result.audit,
     exportModel: result.exportModel,
+    graphicProtocol: result.graphicProtocol || null,
     profile: result.profile,
     sourceContract: result.sourceContract,
     previewScene,
@@ -414,6 +458,7 @@ async function runStagedJsonConversion(sourceText, sourceName, seq, detected) {
     previewCoordinateAudit: previewAudit,
     visibleDiagnostics
   };
+  previewScene.userData.graphicMappingProtocol = result.audit?.graphicMappingProtocol || null;
 
   showManagedStagePreview(previewScene, 'managed-stage-rvm');
   enableManagedStageDownloads('stagedJson');
@@ -466,7 +511,9 @@ async function runInputXmlConversion(sourceText, sourceName, seq, detected) {
     supportScale: displayOpts.supportScale,
     overlayIsonote: displayOpts.overlayIsonote,
     isonoteBoards: showBoards,
-    isonoteText: displayOpts.isonoteText || compatIsonoteText
+    isonoteText: displayOpts.isonoteText || compatIsonoteText,
+    sourceUp: displayOpts.sourceUp,
+    supportOverrides: managedStageUiState.supportOverrides
   });
   if (seq !== activeLoadSeq) return null;
 
@@ -490,6 +537,7 @@ async function runInputXmlConversion(sourceText, sourceName, seq, detected) {
   managedStageUiState.sourceText = sourceText;
   managedStageUiState.sourceName = sourceName;
   managedStageUiState.basename = nextBasename;
+  managedStageUiState.protocol3dActive = false;
   managedStageUiState.artifact = {
     sourceKind: 'InputXML',
     sourceText,
@@ -499,15 +547,22 @@ async function runInputXmlConversion(sourceText, sourceName, seq, detected) {
     att: result.att,
     audit: result.audit,
     exportModel: result.exportModel,
+    graphicProtocol: result.graphicProtocol || null,
     model: result.model,
     previewScene
   };
+  previewScene.userData.graphicMappingProtocol = result.audit?.graphicMappingProtocol || null;
 
   showManagedStagePreview(previewScene, 'inputxml-rvm');
   enableManagedStageDownloads('InputXML');
   setStatus('InputXML RVM ready');
-  setConversionStatus(`InputXML RVM ready — ${result.audit.componentCount} components, ${result.audit.primitiveCount} primitives.`);
+  const axes = result.audit?.inputXml;
+  const upNote = axes?.verticalAxisBasis === 'ASSUMED'
+    ? 'The file does not say which way is up: drawn with Y up. Choose the vertical axis if that is wrong.'
+    : `Vertical axis ${axes?.verticalAxis || '+Y'}.`;
+  setConversionStatus(`InputXML RVM ready — ${result.audit.componentCount} components, ${result.audit.primitiveCount} primitives. ${upNote}`);
   updatePilotStatusForActiveSource();
+  for (const warning of result.audit?.inputXml?.warnings || []) log(`InputXML warning: ${warning}`);
   window.dispatchEvent(new CustomEvent('viewer:conversion-complete', {
     detail: { sourceKind: 'InputXML', sourceName, audit: result.audit }
   }));
@@ -517,9 +572,12 @@ async function runInputXmlConversion(sourceText, sourceName, seq, detected) {
 function handleLoadFailure(error, sourceName, seq, prior) {
   if (seq !== activeLoadSeq) return;
   restoreState(prior);
-  const message = error?.message || String(error || 'Unknown error');
+  const rawMessage = error?.message || String(error || 'Unknown error');
+  const code = error?.code ? String(error.code) : '';
+  const message = code && !rawMessage.includes(code) ? `${code}: ${rawMessage}` : rawMessage;
   updateInputStatus(`Error (${sourceName}): ${message}`, message);
-  setStatus('Import failed');
+  log(`ERROR (${sourceName}): ${message}`);
+  setStatus(code ? `Import blocked (${code})` : 'Import failed');
   const retainedSuffix = prior.artifact ? ` (retained prior export: ${prior.sourceName})` : '';
   setConversionStatus(`Failed (${sourceName}): ${message}${retainedSuffix}`);
   if (prior.artifact) {
@@ -528,16 +586,16 @@ function handleLoadFailure(error, sourceName, seq, prior) {
     setDownloadsDisabledDuringConversion(true);
   }
   updatePilotStatusForActiveSource();
-  window.dispatchEvent(new CustomEvent('viewer:conversion-failed', { detail: { sourceName, message } }));
+  window.dispatchEvent(new CustomEvent('viewer:conversion-failed', { detail: { sourceName, code, message } }));
 }
 
 function getManagedStageRuntimeModules() {
   if (!managedStageRuntimeModulesPromise) {
     managedStageRuntimeModulesPromise = Promise.all([
-      import('./managed-stage-rvm-converter.js?v=bust-cache-7-uxml'),
-      import('./managed-stage-preview-scene-explicit-bend.js?v=bust-cache-4'),
-      import('./support-marker-primitive-policy.js?v=bust-cache-7-uxml'),
-      import('./rvm-preview.js?v=bust-cache-7-uxml')
+      import('./managed-stage-rvm-converter.js'),
+      import('./managed-stage-preview-scene-explicit-bend.js'),
+      import('./support-marker-primitive-policy.js'),
+      import('./rvm-preview.js')
     ]).then(([converter, preview, markerPolicy, rvmPreview]) => ({
       convertManagedStageJsonToRvmAtt: converter.convertManagedStageJsonToRvmAtt,
       createManagedStagePreviewScene: preview.createManagedStagePreviewScene,
@@ -551,16 +609,42 @@ function getManagedStageRuntimeModules() {
 function getUxmlRuntimeModules() {
   if (!uxmlRuntimeModulesPromise) {
     uxmlRuntimeModulesPromise = Promise.all([
-      import('./source-parser.js?v=bust-cache-7-uxml'),
-      import('./rvm-converter.js?v=bust-cache-7-uxml'),
-      import('./rvm-preview.js?v=bust-cache-7-uxml')
-    ]).then(([sourceParser, rvmConverter, rvmPreview]) => ({
+      import('./source-parser.js'),
+      import('./rvm-converter.js'),
+      import('./rvm-preview.js'),
+      import('./uxml-native-xml.js')
+    ]).then(([sourceParser, rvmConverter, rvmPreview, uxmlNativeXml]) => ({
       detectSourceType: sourceParser.detectSourceType,
       convertInputXmlToRvmAtt: rvmConverter.convertInputXmlToRvmAtt,
-      createRvmPreviewScene: rvmPreview.createRvmPreviewScene
+      createRvmPreviewScene: rvmPreview.createRvmPreviewScene,
+      serializeNativeUxmlXml: uxmlNativeXml.serializeNativeUxmlXml,
+      prepareUxmlDocumentForAxesWrite: uxmlNativeXml.prepareUxmlDocumentForAxesWrite
     }));
   }
   return uxmlRuntimeModulesPromise;
+}
+
+function getGraphicProtocolModules() {
+  if (!graphicProtocolModulesPromise) {
+    graphicProtocolModulesPromise = Promise.all([
+      import('./graphic-mapping/svg-adapter.js'),
+      import('./rvm-preview.js')
+    ]).then(([svgAdapter, rvmPreview]) => ({
+      renderGraphicIrToSvg: svgAdapter.renderGraphicIrToSvg,
+      createGraphicProtocolPreviewScene: rvmPreview.createGraphicProtocolPreviewScene
+    }));
+  }
+  return graphicProtocolModulesPromise;
+}
+
+function getGlbExporterModules() {
+  if (!glbExporterModulesPromise) {
+    glbExporterModulesPromise = import('./glb-scene-exporter.js').then((mod) => ({
+      DEFAULT_GLB_SCENE_SCALE: mod.DEFAULT_GLB_SCENE_SCALE,
+      exportDefaultThreeSceneToGlbBuffer: mod.exportDefaultThreeSceneToGlbBuffer
+    }));
+  }
+  return glbExporterModulesPromise;
 }
 
 function replaceManagedStagePreviewSupportMarkers(scene, supports, buildSupportMarkerGlbObject, supportScale = 1) {
@@ -579,8 +663,17 @@ function replaceManagedStagePreviewSupportMarkers(scene, supports, buildSupportM
   }
 }
 
+function syncPreviewModeButtons(protocol3dActive) {
+  const isProtocol = Boolean(protocol3dActive);
+  document.getElementById('toggleProtocol3dBtn')?.classList.toggle('active', isProtocol);
+  document.getElementById('previewGlbBtn')?.classList.toggle('active', isProtocol);
+  document.getElementById('previewRvmBtn')?.classList.toggle('active', Boolean(managedStageUiState.artifact) && !isProtocol);
+}
+
 function showManagedStagePreview(previewScene, mode = 'managed-stage-rvm') {
   managedStageUiState.modelRoot = previewScene;
+  const upAxis = upAxisOfVector(managedStageUiState.artifact?.graphicProtocol?.worldUp);
+  previewScene.userData = { ...(previewScene.userData || {}), upAxis };
   const hint = document.getElementById('hint');
   if (hint) hint.style.display = 'none';
   const api = window.__viewerApi;
@@ -591,6 +684,7 @@ function showManagedStagePreview(previewScene, mode = 'managed-stage-rvm') {
     if (managedStageUiState.modelRoot?.parent === scene) scene.remove(managedStageUiState.modelRoot);
     scene.add(previewScene);
   }
+  syncPreviewModeButtons(mode === 'graphic-protocol-3d');
 }
 
 function clearManagedStagePreview() {
@@ -605,6 +699,8 @@ function clearManagedStagePreview() {
   managedStageUiState.basename = 'managed-stage';
   managedStageUiState.artifact = null;
   managedStageUiState.modelRoot = null;
+  managedStageUiState.protocol3dActive = false;
+  managedStageUiState.supportOverrides = {};
   setDownloadsDisabledDuringConversion(true);
   updateInputStatus('No file chosen');
   setConversionStatus('Idle — choose UXML, stagedJson, or a sample.');
@@ -612,9 +708,13 @@ function clearManagedStagePreview() {
 }
 
 function setDownloadsDisabledDuringConversion(disabled) {
-  for (const id of ['downloadGlbBtn', 'downloadRvmBtn', 'downloadAttBtn', 'downloadAuditBtn', 'previewGlbBtn', 'previewRvmBtn']) {
+  for (const id of ['downloadGlbBtn', 'downloadRvmBtn', 'downloadAttBtn', 'downloadAuditBtn', 'downloadUxmlBtn', 'previewGlbBtn', 'previewRvmBtn', 'downloadSvgBtn', 'previewSvgBtn', 'toggleProtocol3dBtn']) {
     const button = document.getElementById(id);
     if (button) button.disabled = Boolean(disabled);
+  }
+  for (const id of ['exportSvgViewSelect', 'exportSvgIsonoteCheck', 'exportSvgDimensionsCheck']) {
+    const ctrl = document.getElementById(id);
+    if (ctrl) ctrl.disabled = Boolean(disabled);
   }
 }
 
@@ -627,9 +727,37 @@ function enableManagedStageDownloads(kind = managedStageUiState.sourceKind) {
   setButton('downloadRvmBtn', false, () => downloadBlob(managedStageUiState.artifact.rvm, `${base}.rvm`, 'application/octet-stream'), `Download ${base}.rvm`);
   setButton('downloadAttBtn', false, () => downloadBlob(managedStageUiState.artifact.att, `${base}.att`, 'text/plain'), `Download ${base}.att`);
   setButton('downloadAuditBtn', false, () => downloadBlob(JSON.stringify(managedStageUiState.artifact.audit, null, 2), `${base}.audit.json`, 'application/json'), `Download ${base}.audit.json`);
-  setButton('previewRvmBtn', false, () => showManagedStagePreview(managedStageUiState.artifact.previewScene, kind === 'UXML' ? 'uxml-rvm' : 'managed-stage-rvm'));
-  setButton('downloadGlbBtn', true, null, `${kind || 'RVM'} export uses Download RVM / ATT / Audit`);
-  setButton('previewGlbBtn', true, null, 'RVM preview active');
+  const rvmMode = kind === 'UXML' ? 'uxml-rvm' : (kind === 'ACTUAL_INPUTXML' ? 'inputxml-rvm' : 'managed-stage-rvm');
+  setButton('previewRvmBtn', false, () => {
+    managedStageUiState.protocol3dActive = false;
+    showManagedStagePreview(managedStageUiState.artifact.previewScene, rvmMode);
+    setStatus(`${kind || 'RVM'} RVM preview active`);
+  }, 'Preview exported RVM 3D view');
+  const hasProtocol = Boolean(managedStageUiState.artifact.graphicProtocol?.items?.length);
+  setButton('previewSvgBtn', !hasProtocol, () => { openActiveSvgPreviewDialog().catch((err) => log(`SVG preview error: ${err?.message || err}`)); }, 'Preview live orthographic / isometric SVG');
+  setButton('downloadSvgBtn', !hasProtocol, () => { downloadActiveGraphicSvg().catch((err) => log(`SVG export error: ${err?.message || err}`)); }, `Download ${base}.svg`);
+  setButton('toggleProtocol3dBtn', !hasProtocol, () => { toggleProtocol3dViewport().catch((err) => log(`Protocol 3D preview error: ${err?.message || err}`)); }, 'Toggle GraphicMappingProtocol.v1 Three.js preview');
+  for (const id of ['exportSvgViewSelect', 'exportSvgIsonoteCheck', 'exportSvgDimensionsCheck']) {
+    const ctrl = document.getElementById(id);
+    if (ctrl) ctrl.disabled = !hasProtocol;
+  }
+  setButton('downloadGlbBtn', false, () => {
+    downloadActiveGlb().catch((err) => log(`GLB export error: ${err?.message || err}`));
+  }, `Download ${base}.glb (glTF 2.0 metres)`);
+  setButton(
+    'previewGlbBtn',
+    !hasProtocol,
+    () => { toggleProtocol3dViewport(true).catch((err) => log(`Protocol 3D preview error: ${err?.message || err}`)); },
+    hasProtocol ? 'Preview GraphicMappingProtocol 3D view' : 'Protocol 3D preview unavailable'
+  );
+  const canExportUxml = Boolean(managedStageUiState.artifact?.model?.rawUxml || managedStageUiState.sourceKind === 'UXML');
+  setButton(
+    'downloadUxmlBtn',
+    !canExportUxml,
+    () => { downloadActiveUxmlXml().catch((err) => log(`UXML export error: ${err?.message || err}`)); },
+    canExportUxml ? `Download ${base}_normalized.uxml (uxml-axes/1)` : 'Normalized UXML export applies to UXML models'
+  );
+  syncPreviewModeButtons(managedStageUiState.protocol3dActive);
 }
 
 function setButton(id, disabled, onClick, title = '') {
@@ -681,7 +809,9 @@ function readConversionDisplayOptions() {
   const overlayToggle = document.getElementById('overlayIsonoteToggle');
   const overlayIsonote = Boolean(overlayToggle?.checked);
   const isonoteText = String(document.getElementById('overlayIsonoteText')?.value || '').trim();
-  return { supportScale, overlayIsonote, isonoteText };
+  const chosenUp = document.getElementById('inputXmlUpSelect')?.value;
+  const sourceUp = chosenUp === '+Y' || chosenUp === '+Z' ? chosenUp : null;
+  return { supportScale, overlayIsonote, isonoteText, sourceUp };
 }
 
 function installConversionDisplayControls() {
@@ -736,6 +866,14 @@ function installConversionDisplayControls() {
     });
   }
 
+  const upEl = document.getElementById('inputXmlUpSelect');
+  if (upEl && upEl.dataset.boundDisplay !== '1') {
+    upEl.dataset.boundDisplay = '1';
+    upEl.addEventListener('change', () => {
+      if (managedStageUiState.sourceKind === 'InputXML') scheduleReconvert();
+    });
+  }
+
   if (noteEl && noteEl.dataset.boundDisplay !== '1') {
     noteEl.dataset.boundDisplay = '1';
     noteEl.addEventListener('change', () => {
@@ -748,9 +886,10 @@ function installConversionDisplayControls() {
 }
 
 function installBrowserCylinderCode8PilotPanel() {
-  if (document.getElementById('newCorePilotExportPanel')) return;
   const host = document.querySelector('[data-section="export"]') || document.querySelector('.input-primary-actions') || document.body;
   const grid = host.querySelector?.('.download-grid') || null;
+  installGraphicProtocolSvgPanel(host, grid);
+  if (document.getElementById('newCorePilotExportPanel')) return;
   const panel = document.createElement('details');
   panel.id = 'newCorePilotExportPanel';
   panel.className = 'export-v2-menu advanced-pilot-export-panel';
@@ -765,6 +904,368 @@ function installBrowserCylinderCode8PilotPanel() {
   bindExportV2Action(panel, '#generatePipeBendFlangeValvePilotPackageBtn', runBrowserExportV2FullPilotPackage);
   bindExportV2Action(panel, '#generateSupportMarkerPilotPackageBtn', runBrowserSupportMarkerPilotExport);
   window.lucide?.createIcons?.();
+}
+
+function installGraphicProtocolSvgPanel(host, grid) {
+  if (!host || document.getElementById('graphicMappingSvgControls')) return;
+  const bar = document.createElement('div');
+  bar.id = 'graphicMappingSvgControls';
+  bar.style.cssText = 'display:grid;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.22);';
+  bar.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+      <label for="exportSvgViewSelect" style="font-size:11.5px;font-weight:600;color:#cbd5e1;">2D SVG View</label>
+      <select id="exportSvgViewSelect" disabled aria-label="SVG projection view" style="flex:1;min-width:0;padding:4px 6px;border-radius:6px;background:#0f172a;color:#e2e8f0;border:1px solid rgba(148,163,184,0.3);font-size:11.5px;">
+        <option value="auto" selected>Auto Iso</option>
+        <option value="iso_z_up">Isometric (Z-Up)</option>
+        <option value="iso_ne">Isometric (Y-Up)</option>
+        <option value="plan_xy">Plan Top (XY)</option>
+        <option value="plan_xz">Plan Top (XZ)</option>
+        <option value="elev_xz">Front Elev (XZ)</option>
+        <option value="elev_xy">Front Elev (XY)</option>
+        <option value="elev_yz">Side Elev (YZ)</option>
+      </select>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:11px;color:#cbd5e1;">
+      <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input id="exportSvgIsonoteCheck" type="checkbox" disabled /><span>ISONOTE labels</span></label>
+      <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input id="exportSvgDimensionsCheck" type="checkbox" disabled /><span>Lengths (mm)</span></label>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px;">
+      <button id="previewSvgBtn" type="button" class="ghost" disabled title="Preview 2D orthographic or isometric SVG" style="min-height:36px;padding:6px 6px;font-size:11.5px;"><span>Preview SVG</span></button>
+      <button id="downloadSvgBtn" type="button" class="ghost" disabled title="Download live SVG drawing" style="min-height:36px;padding:6px 6px;font-size:11.5px;"><span>SVG</span></button>
+      <button id="toggleProtocol3dBtn" type="button" class="ghost" disabled title="Toggle unified GraphicMappingProtocol.v1 Three.js view" style="min-height:36px;padding:6px 6px;font-size:11.5px;"><span>Protocol 3D</span></button>
+      <button id="downloadUxmlBtn" type="button" class="ghost" disabled title="Download UXML with uxml-axes/1 header" style="min-height:36px;padding:6px 6px;font-size:11.5px;"><span>UXML</span></button>
+    </div>
+  `;
+  if (grid && grid.parentNode === host) host.insertBefore(bar, grid.nextSibling);
+  else host.appendChild(bar);
+  bar.querySelector('#exportSvgIsonoteCheck')?.addEventListener('change', (ev) => {
+    const modalChk = document.getElementById('svgModalIsonoteCheck');
+    if (modalChk) modalChk.checked = ev.target.checked;
+  });
+  bar.querySelector('#exportSvgDimensionsCheck')?.addEventListener('change', (ev) => {
+    const modalChk = document.getElementById('svgModalDimensionsCheck');
+    if (modalChk) modalChk.checked = ev.target.checked;
+  });
+}
+
+function readSvgOverlayOptions(overrides = {}) {
+  const showIsonoteLabels = typeof overrides.showIsonoteLabels === 'boolean'
+    ? overrides.showIsonoteLabels
+    : Boolean(document.getElementById('svgModalIsonoteCheck')?.checked ?? document.getElementById('exportSvgIsonoteCheck')?.checked ?? false);
+  const showDimensions = typeof overrides.showDimensions === 'boolean'
+    ? overrides.showDimensions
+    : Boolean(document.getElementById('svgModalDimensionsCheck')?.checked ?? document.getElementById('exportSvgDimensionsCheck')?.checked ?? false);
+  const dimensionUnit = overrides.dimensionUnit === 'm' ? 'm' : 'mm';
+  return { showIsonoteLabels, showDimensions, dimensionUnit };
+}
+
+async function exportActiveUxmlXml(options = {}) {
+  const artifact = managedStageUiState.artifact;
+  const rawUxml = artifact?.model?.rawUxml;
+  if (!rawUxml) {
+    throw new Error('Load and convert a UXML model first.');
+  }
+  const { serializeNativeUxmlXml } = await getUxmlRuntimeModules();
+  return serializeNativeUxmlXml(rawUxml, options);
+}
+
+async function downloadActiveUxmlXml(options = {}) {
+  const xml = await exportActiveUxmlXml(options);
+  const base = managedStageUiState.basename || 'converted';
+  downloadBlob(xml, `${base}.uxml`, 'application/xml');
+  return xml;
+}
+
+function resolveSvgProjectionView(requestedView) {
+  const raw = requestedView || document.getElementById('exportSvgViewSelect')?.value || 'auto';
+  if (raw && raw !== 'auto') return raw;
+  return managedStageUiState.artifact?.graphicProtocol?.defaultSvgView || 'iso_ne';
+}
+
+async function renderActiveGraphicSvg(requestedView, options = {}) {
+  const artifact = managedStageUiState.artifact;
+  const gp = artifact?.graphicProtocol;
+  if (!artifact || !gp?.items?.length) throw new Error('Load and convert a model before exporting SVG.');
+  const { renderGraphicIrToSvg } = await getGraphicProtocolModules();
+  const view = resolveSvgProjectionView(requestedView);
+  const sheetMode = options.sheetMode === 'drawing' ? 'drawing' : 'model-only';
+  const overlay = readSvgOverlayOptions(options);
+  const svg = renderGraphicIrToSvg(gp.items, {
+    view,
+    sheetMode,
+    showIsonoteLabels: overlay.showIsonoteLabels,
+    showDimensions: overlay.showDimensions,
+    dimensionUnit: overlay.dimensionUnit,
+    sourceName: managedStageUiState.sourceName || artifact.basename || 'Model',
+    worldUp: gp.worldUp,
+    width: sheetMode === 'drawing' ? 1188 : 960,
+    height: sheetMode === 'drawing' ? 840 : 640
+  });
+  const suffix = sheetMode === 'drawing' ? '_sheet' : '';
+  const filename = `${artifact.basename || 'model'}_${view}${suffix}.svg`;
+  return { svg, view, sheetMode, ...overlay, filename, summary: gp.summary };
+}
+
+async function exportActiveGlbBuffer(options = {}) {
+  const artifact = managedStageUiState.artifact;
+  if (!artifact || (!artifact.previewScene && !artifact.protocolThreeScene)) {
+    throw new Error('Load and convert a model before exporting GLB.');
+  }
+  const { DEFAULT_GLB_SCENE_SCALE, exportDefaultThreeSceneToGlbBuffer } = await getGlbExporterModules();
+  const targetScene = (managedStageUiState.protocol3dActive && artifact.protocolThreeScene)
+    ? artifact.protocolThreeScene
+    : (artifact.previewScene || artifact.protocolThreeScene);
+  const sceneScale = options.sceneScale ?? DEFAULT_GLB_SCENE_SCALE;
+  const buffer = await exportDefaultThreeSceneToGlbBuffer(targetScene, { sceneScale });
+  const filename = `${artifact.basename || 'model'}.glb`;
+  return { buffer, byteLength: buffer.byteLength, filename, sceneScale };
+}
+
+async function downloadActiveGlb(options = {}) {
+  const result = await exportActiveGlbBuffer(options);
+  downloadBlob(result.buffer, result.filename, 'model/gltf-binary');
+  log(`Downloaded ${result.filename} (${result.byteLength.toLocaleString()} bytes, scale=${result.sceneScale})`);
+  return result;
+}
+
+async function downloadActiveGraphicSvg(requestedView, options = {}) {
+  const result = await renderActiveGraphicSvg(requestedView, options);
+  downloadBlob(result.svg, result.filename, 'image/svg+xml;charset=utf-8');
+  log(`Downloaded ${result.filename} (${result.view}, ${result.sheetMode}, ${result.svg.length.toLocaleString()} chars)`);
+  return result;
+}
+
+async function openActiveSvgPreviewDialog(requestedView, options = {}) {
+  let dialog = document.getElementById('svgPreviewDialog');
+  const activeSheetMode = options.sheetMode || dialog?.querySelector('#svgModalSheetModeSelect')?.value || 'model-only';
+  const initOverlay = {
+    showIsonoteLabels: typeof options.showIsonoteLabels === 'boolean'
+      ? options.showIsonoteLabels
+      : Boolean(dialog ? dialog.querySelector('#svgModalIsonoteCheck')?.checked : document.getElementById('exportSvgIsonoteCheck')?.checked),
+    showDimensions: typeof options.showDimensions === 'boolean'
+      ? options.showDimensions
+      : Boolean(dialog ? dialog.querySelector('#svgModalDimensionsCheck')?.checked : document.getElementById('exportSvgDimensionsCheck')?.checked)
+  };
+  const result = await renderActiveGraphicSvg(requestedView, { ...options, sheetMode: activeSheetMode, ...initOverlay });
+  if (!dialog) {
+    dialog = document.createElement('dialog');
+    dialog.id = 'svgPreviewDialog';
+    dialog.style.cssText = 'width:min(1220px,94vw);max-width:96vw;border:1px solid rgba(148,163,184,0.35);border-radius:12px;background:#0f172a;color:#e2e8f0;padding:14px;box-shadow:0 24px 60px rgba(0,0,0,0.65);';
+    dialog.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+        <strong id="svgPreviewTitle" style="font-size:14px;">SVG Projection Preview</strong>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#fde68a;cursor:pointer;"><input id="svgModalIsonoteCheck" type="checkbox" /><span>ISONOTE</span></label>
+          <label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#7dd3fc;cursor:pointer;"><input id="svgModalDimensionsCheck" type="checkbox" /><span>Lengths</span></label>
+          <select id="svgModalSheetModeSelect" aria-label="SVG sheet mode" style="padding:4px 8px;border-radius:6px;background:#1e293b;color:#e2e8f0;border:1px solid rgba(148,163,184,0.3);">
+            <option value="model-only">Model Only</option>
+            <option value="drawing">ISO Drawing Sheet</option>
+          </select>
+          <select id="svgModalViewSelect" aria-label="SVG preview projection" style="padding:4px 8px;border-radius:6px;background:#1e293b;color:#e2e8f0;border:1px solid rgba(148,163,184,0.3);">
+            <option value="auto">Auto Iso</option>
+            <option value="iso_z_up">Isometric (Z-Up)</option>
+            <option value="iso_ne">Isometric (Y-Up)</option>
+            <option value="plan_xy">Plan Top (XY)</option>
+            <option value="plan_xz">Plan Top (XZ)</option>
+            <option value="elev_xz">Front Elev (XZ)</option>
+            <option value="elev_xy">Front Elev (XY)</option>
+            <option value="elev_yz">Side Elev (YZ)</option>
+          </select>
+          <button id="svgModalDownloadBtn" type="button" style="padding:5px 10px;border-radius:6px;background:#0284c7;color:#fff;border:none;cursor:pointer;">Download SVG</button>
+          <button id="svgModalDownloadSheetBtn" type="button" style="padding:5px 10px;border-radius:6px;background:#0f766e;color:#fff;border:none;cursor:pointer;">Download ISO Sheet (.svg)</button>
+          <button id="svgModalCloseBtn" type="button" aria-label="Close SVG preview" style="padding:4px 10px;border-radius:6px;background:#334155;color:#fff;border:none;cursor:pointer;">×</button>
+        </div>
+      </div>
+      <div id="svgPreviewStage" style="background:#020617;border:1px solid rgba(148,163,184,0.22);border-radius:8px;overflow:auto;min-height:420px;max-height:74vh;display:flex;align-items:center;justify-content:center;"></div>
+    `;
+    document.body.appendChild(dialog);
+    const refreshFromModal = () => openActiveSvgPreviewDialog(
+      dialog.querySelector('#svgModalViewSelect')?.value,
+      {
+        sheetMode: dialog.querySelector('#svgModalSheetModeSelect')?.value || 'model-only',
+        showIsonoteLabels: Boolean(dialog.querySelector('#svgModalIsonoteCheck')?.checked),
+        showDimensions: Boolean(dialog.querySelector('#svgModalDimensionsCheck')?.checked)
+      }
+    ).catch((err) => log(`SVG preview error: ${err?.message || err}`));
+    dialog.querySelector('#svgModalCloseBtn')?.addEventListener('click', () => dialog.close());
+    dialog.querySelector('#svgModalIsonoteCheck')?.addEventListener('change', (ev) => {
+      const topChk = document.getElementById('exportSvgIsonoteCheck');
+      if (topChk) topChk.checked = ev.target.checked;
+      refreshFromModal();
+    });
+    dialog.querySelector('#svgModalDimensionsCheck')?.addEventListener('change', (ev) => {
+      const topChk = document.getElementById('exportSvgDimensionsCheck');
+      if (topChk) topChk.checked = ev.target.checked;
+      refreshFromModal();
+    });
+    dialog.querySelector('#svgModalSheetModeSelect')?.addEventListener('change', refreshFromModal);
+    dialog.querySelector('#svgModalViewSelect')?.addEventListener('change', (ev) => {
+      const topSelect = document.getElementById('exportSvgViewSelect');
+      if (topSelect) topSelect.value = ev.target.value;
+      refreshFromModal();
+    });
+    dialog.querySelector('#svgModalDownloadBtn')?.addEventListener('click', () => {
+      downloadActiveGraphicSvg(dialog.querySelector('#svgModalViewSelect')?.value, {
+        sheetMode: 'model-only',
+        showIsonoteLabels: Boolean(dialog.querySelector('#svgModalIsonoteCheck')?.checked),
+        showDimensions: Boolean(dialog.querySelector('#svgModalDimensionsCheck')?.checked)
+      }).catch((err) => log(`SVG download error: ${err?.message || err}`));
+    });
+    dialog.querySelector('#svgModalDownloadSheetBtn')?.addEventListener('click', () => {
+      downloadActiveGraphicSvg(dialog.querySelector('#svgModalViewSelect')?.value, {
+        sheetMode: 'drawing',
+        showIsonoteLabels: Boolean(dialog.querySelector('#svgModalIsonoteCheck')?.checked),
+        showDimensions: Boolean(dialog.querySelector('#svgModalDimensionsCheck')?.checked)
+      }).catch((err) => log(`ISO Sheet SVG download error: ${err?.message || err}`));
+    });
+  }
+  const isoChk = dialog.querySelector('#svgModalIsonoteCheck');
+  if (isoChk) isoChk.checked = initOverlay.showIsonoteLabels;
+  const dimChk = dialog.querySelector('#svgModalDimensionsCheck');
+  if (dimChk) dimChk.checked = initOverlay.showDimensions;
+  const sheetSelect = dialog.querySelector('#svgModalSheetModeSelect');
+  if (sheetSelect) sheetSelect.value = activeSheetMode;
+  const select = dialog.querySelector('#svgModalViewSelect');
+  if (select) select.value = requestedView || document.getElementById('exportSvgViewSelect')?.value || 'auto';
+  const title = dialog.querySelector('#svgPreviewTitle');
+  if (title) title.textContent = `SVG Preview — ${managedStageUiState.sourceName || 'Model'} (${result.view}${activeSheetMode === 'drawing' ? ' • ISO Sheet' : ''})`;
+  const stage = dialog.querySelector('#svgPreviewStage');
+  if (stage) stage.innerHTML = result.svg;
+  if (!dialog.open && typeof dialog.showModal === 'function') dialog.showModal();
+  return result;
+}
+
+async function toggleProtocol3dViewport(forceState) {
+  const artifact = managedStageUiState.artifact;
+  const gp = artifact?.graphicProtocol;
+  if (!artifact || !gp?.items?.length) throw new Error('Load and convert a model first.');
+  const nextActive = typeof forceState === 'boolean' ? forceState : !managedStageUiState.protocol3dActive;
+  const btn = document.getElementById('toggleProtocol3dBtn');
+
+  if (!nextActive) {
+    managedStageUiState.protocol3dActive = false;
+    showManagedStagePreview(artifact.previewScene, artifact.sourceKind === 'UXML' ? 'uxml-rvm' : 'managed-stage-rvm');
+    if (btn) btn.classList.remove('active');
+    setStatus('RVM preview restored');
+    return { active: false };
+  }
+
+  const { createGraphicProtocolPreviewScene } = await getGraphicProtocolModules();
+  if (!artifact.protocolThreeScene) {
+    artifact.protocolThreeScene = createGraphicProtocolPreviewScene(gp.items, {
+      sceneName: `${artifact.basename || 'MODEL'}_GRAPHIC_PROTOCOL_3D`
+    });
+  }
+  managedStageUiState.protocol3dActive = true;
+  showManagedStagePreview(artifact.protocolThreeScene, 'graphic-protocol-3d');
+  if (btn) btn.classList.add('active');
+  setStatus('Protocol 3D active');
+  return { active: true, totalItems: gp.items.length };
+}
+
+function installSupportResolutionUiBridge() {
+  if (document.documentElement.dataset.supportResolutionBridgeBound === '1') return;
+  document.documentElement.dataset.supportResolutionBridgeBound = '1';
+
+  document.addEventListener('click', (event) => {
+    const button = event.target?.closest?.('button[data-support-override-btn="1"]');
+    if (!button) return;
+    const propsBody = document.getElementById('propertiesBody');
+    if (propsBody && !propsBody.contains(button)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const detail = {
+      key: button.dataset.overrideKey || '',
+      markerId: button.dataset.markerId || '',
+      nodeId: button.dataset.nodeId || '',
+      resolvedSign: button.dataset.resolvedSign || '',
+      resolvedAxis: button.dataset.resolvedAxis || '',
+      resolvedFamily: button.dataset.resolvedFamily || '',
+      reset: button.dataset.supportOverrideReset === '1'
+    };
+    window.dispatchEvent(new CustomEvent('viewer:support-resolution-override', { detail }));
+  }, true);
+
+  window.addEventListener('viewer:support-resolution-override', (event) => {
+    applySupportOverrideAndReconvert(event.detail).catch((err) => {
+      log(`Support override error: ${err?.message || err}`);
+    });
+  });
+}
+
+function resolveOverrideKeyFromDetail(detail = {}) {
+  const candidates = [detail.key, detail.overrideKey, detail.markerId, detail.id, detail.nodeId ? `node:${detail.nodeId}` : ''];
+  for (const c of candidates) {
+    const s = String(c || '').trim();
+    if (s) return s;
+  }
+  return '';
+}
+
+function findMatchingSupportSceneObject(root, detail = {}) {
+  if (!root || typeof root.traverse !== 'function') return null;
+  const targets = [detail.key, detail.overrideKey, detail.markerId, detail.id]
+    .map((v) => String(v || '').trim())
+    .filter(Boolean);
+  let matched = null;
+  root.traverse((obj) => {
+    if (matched) return;
+    const d = obj.userData || {};
+    if (d.TYPE !== 'SUPPORT_RESTRAINT' && d.TYPE !== 'SUPPORT_MARKER') return;
+    const objKeys = [d.OVERRIDE_KEY, d.PHYSICAL_SUPPORT_ID, d.SUPPORT_MARKER_ID, d.supportMarkerId, d.ID, d.id, d.COMPONENT_ID, d.node ? `node:${d.node}` : '', d.NODE ? `node:${d.NODE}` : '']
+      .map((v) => String(v || '').trim())
+      .filter(Boolean);
+    if (targets.some((t) => objKeys.includes(t))) matched = obj;
+    else if (detail.nodeId && (String(d.NODE || d.node || d.nodeId || '') === String(detail.nodeId))) matched = obj;
+  });
+  return matched;
+}
+
+async function applySupportOverrideAndReconvert(detail = {}) {
+  const key = resolveOverrideKeyFromDetail(detail);
+  if (!key) return null;
+  const nextOverrides = { ...(managedStageUiState.supportOverrides || {}) };
+  if (detail.reset) {
+    delete nextOverrides[key];
+    if (detail.markerId) delete nextOverrides[detail.markerId];
+    if (detail.nodeId) delete nextOverrides[`node:${detail.nodeId}`];
+  } else {
+    const prev = nextOverrides[key] || {};
+    nextOverrides[key] = {
+      key,
+      markerId: detail.markerId || prev.markerId || key,
+      nodeId: detail.nodeId || prev.nodeId || '',
+      resolvedSign: detail.resolvedSign || prev.resolvedSign || '',
+      resolvedAxis: detail.resolvedAxis || prev.resolvedAxis || '',
+      resolvedFamily: detail.resolvedFamily || prev.resolvedFamily || ''
+    };
+  }
+  managedStageUiState.supportOverrides = nextOverrides;
+  if (!managedStageUiState.sourceText) return null;
+  const artifact = await loadUnifiedSourceText(managedStageUiState.sourceText, managedStageUiState.sourceName || 'model.uxml', {
+    preserveSupportOverrides: true,
+    preserveProtocol3d: managedStageUiState.protocol3dActive
+  });
+  const activeRoot = window.__viewerApi?.getModelRoot?.() || managedStageUiState.modelRoot;
+  const targetObj = findMatchingSupportSceneObject(activeRoot, detail);
+  if (targetObj && window.__viewerApi?.selectObject) {
+    window.__viewerApi.selectObject(targetObj);
+  }
+  setStatus(detail.reset ? 'Support override cleared' : 'Support override applied');
+  log(`${detail.reset ? 'Cleared' : 'Applied'} support override for ${key}${detail.resolvedFamily ? ` family=${detail.resolvedFamily}` : ''}${detail.resolvedSign ? ` sign=${detail.resolvedSign}${detail.resolvedAxis || ''}` : ''}`);
+  window.dispatchEvent(new CustomEvent('viewer:support-resolution-applied', {
+    detail: { key, detail, supportOverrides: { ...managedStageUiState.supportOverrides } }
+  }));
+  return artifact;
+}
+
+async function clearAllSupportOverridesAndReconvert() {
+  managedStageUiState.supportOverrides = {};
+  if (!managedStageUiState.sourceText) return null;
+  return loadUnifiedSourceText(managedStageUiState.sourceText, managedStageUiState.sourceName || 'model.uxml', {
+    preserveSupportOverrides: true,
+    preserveProtocol3d: managedStageUiState.protocol3dActive
+  });
 }
 
 function bindExportV2Action(panel, selector, action) {
@@ -802,8 +1303,8 @@ async function runBrowserCylinderCode8PilotExport(userGestureConfirmed = false) 
   if (blocked) return blocked;
   try {
     const [{ generateBrowserCylinderCode8PilotExport }, ui] = await Promise.all([
-      import('./runtime-pilot/browser-cylinder-code8-pilot-export.js?v=bust-cache-4'),
-      import('./runtime-pilot/browser-cylinder-code8-pilot-ui.js?v=bust-cache-4')
+      import('./runtime-pilot/browser-cylinder-code8-pilot-export.js'),
+      import('./runtime-pilot/browser-cylinder-code8-pilot-ui.js')
     ]);
     const result = await ui.executeBrowserCylinderCode8PilotAction(activePilotState(), { generateBrowserCylinderCode8PilotExport, downloadHost: window });
     setPilotStatus(status, result.statusMessage);
@@ -821,8 +1322,8 @@ async function runBrowserPipeBendPilotExport(userGestureConfirmed = false) {
   if (blocked) return blocked;
   try {
     const [{ generateBrowserPipeBendPilotExport }, ui] = await Promise.all([
-      import('./runtime-pilot/browser-pipe-bend-pilot-export.js?v=bust-cache-4'),
-      import('./runtime-pilot/browser-pipe-bend-pilot-ui.js?v=bust-cache-4')
+      import('./runtime-pilot/browser-pipe-bend-pilot-export.js'),
+      import('./runtime-pilot/browser-pipe-bend-pilot-ui.js')
     ]);
     const result = await ui.executeBrowserPipeBendPilotAction(activePilotState(), { generateBrowserPipeBendPilotExport, downloadHost: window });
     setPilotStatus(status, result.statusMessage);
@@ -840,8 +1341,8 @@ async function runBrowserPipeBendFlangePilotExport(userGestureConfirmed = false)
   if (blocked) return blocked;
   try {
     const [{ generateBrowserPipeBendFlangePilotExport }, ui] = await Promise.all([
-      import('./runtime-pilot/browser-pipe-bend-flange-pilot-export.js?v=bust-cache-4'),
-      import('./runtime-pilot/browser-pipe-bend-flange-pilot-ui.js?v=bust-cache-4')
+      import('./runtime-pilot/browser-pipe-bend-flange-pilot-export.js'),
+      import('./runtime-pilot/browser-pipe-bend-flange-pilot-ui.js')
     ]);
     const result = await ui.executeBrowserPipeBendFlangePilotAction(activePilotState(), { generateBrowserPipeBendFlangePilotExport, downloadHost: window });
     setPilotStatus(status, result.statusMessage);
@@ -859,8 +1360,8 @@ async function runBrowserValvePilotExport(userGestureConfirmed = false) {
   if (blocked) return blocked;
   try {
     const [{ generateBrowserValvePilotExport }, ui] = await Promise.all([
-      import('./runtime-pilot/browser-valve-pilot-export.js?v=bust-cache-4'),
-      import('./runtime-pilot/browser-valve-pilot-ui.js?v=bust-cache-4')
+      import('./runtime-pilot/browser-valve-pilot-export.js'),
+      import('./runtime-pilot/browser-valve-pilot-ui.js')
     ]);
     const result = await ui.executeBrowserValvePilotAction(activePilotState(), { generateBrowserValvePilotExport, downloadHost: window });
     setPilotStatus(status, result.statusMessage);
@@ -878,8 +1379,8 @@ async function runBrowserExportV2FullPilotPackage(userGestureConfirmed = false) 
   if (blocked) return blocked;
   try {
     const [{ executeNewCorePilotRoute }, { generateBrowserManagedStageExportV2Package }] = await Promise.all([
-      import('./runtime-switch/new-core-pilot-route-controller.js?v=bust-cache-2-export-v2-rich'),
-      import('./runtime-pilot/browser-managed-stage-export-v2-package.js?v=bust-cache-1-rich')
+      import('./runtime-switch/new-core-pilot-route-controller.js'),
+      import('./runtime-pilot/browser-managed-stage-export-v2-package.js')
     ]);
     const route = await executeNewCorePilotRoute(
       activeExportV2State(),
@@ -907,8 +1408,8 @@ async function runBrowserSupportMarkerPilotExport(userGestureConfirmed = false) 
   if (blocked) return blocked;
   try {
     const [{ generateBrowserSupportMarkerPilotExport }, ui] = await Promise.all([
-      import('./runtime-pilot/browser-support-marker-pilot-export.js?v=bust-cache-4'),
-      import('./runtime-pilot/browser-support-marker-pilot-ui.js?v=bust-cache-4')
+      import('./runtime-pilot/browser-support-marker-pilot-export.js'),
+      import('./runtime-pilot/browser-support-marker-pilot-ui.js')
     ]);
     const result = await ui.executeBrowserSupportMarkerPilotAction(activePilotState(), { generateBrowserSupportMarkerPilotExport, downloadHost: window });
     setPilotStatus(status, result.statusMessage);
@@ -919,17 +1420,17 @@ async function runBrowserSupportMarkerPilotExport(userGestureConfirmed = false) 
   }
 }
 
-async function getBrowserCylinderCode8PilotActionModel() { const ui = await import('./runtime-pilot/browser-cylinder-code8-pilot-ui.js?v=bust-cache-4'); return ui.createCylinderCode8PilotActionModel(); }
-async function getBrowserPipeBendPilotActionModel() { const ui = await import('./runtime-pilot/browser-pipe-bend-pilot-ui.js?v=bust-cache-4'); return ui.createPipeBendPilotActionModel(); }
-async function getBrowserPipeBendFlangePilotActionModel() { const ui = await import('./runtime-pilot/browser-pipe-bend-flange-pilot-ui.js?v=bust-cache-4'); return ui.createPipeBendFlangePilotActionModel(); }
-async function getBrowserValvePilotActionModel() { const ui = await import('./runtime-pilot/browser-valve-pilot-ui.js?v=bust-cache-4'); return ui.createValvePilotActionModel(); }
+async function getBrowserCylinderCode8PilotActionModel() { const ui = await import('./runtime-pilot/browser-cylinder-code8-pilot-ui.js'); return ui.createCylinderCode8PilotActionModel(); }
+async function getBrowserPipeBendPilotActionModel() { const ui = await import('./runtime-pilot/browser-pipe-bend-pilot-ui.js'); return ui.createPipeBendPilotActionModel(); }
+async function getBrowserPipeBendFlangePilotActionModel() { const ui = await import('./runtime-pilot/browser-pipe-bend-flange-pilot-ui.js'); return ui.createPipeBendFlangePilotActionModel(); }
+async function getBrowserValvePilotActionModel() { const ui = await import('./runtime-pilot/browser-valve-pilot-ui.js'); return ui.createValvePilotActionModel(); }
 function activePilotState() { return { sourceText: managedStageUiState.sourceText, sourceName: managedStageUiState.sourceName, basename: managedStageUiState.basename, artifact: managedStageUiState.artifact }; }
 function activeExportV2State() { return { sourceText: managedStageUiState.sourceText, sourceName: managedStageUiState.sourceName, basename: managedStageUiState.basename }; }
 function setPilotStatus(element, message) { if (element) element.textContent = message; return { schema: 'BrowserPilotUiResult.v1', ok: false, statusMessage: message, downloadCount: 0, downloads: [] }; }
 
 async function loadBundledManagedStageSample() {
   resetSupportBasisToInputXml('bm-cii-bundled-sample');
-  const dataModule = await import('./managed-stage-bm-cii-json-sample-data.js?v=bust-cache-4').catch(() => null);
+  const dataModule = await import('./managed-stage-bm-cii-json-sample-data.js').catch(() => null);
   if (typeof dataModule?.createBmCiiManagedStageSampleJson === 'function') {
     const text = dataModule.createBmCiiManagedStageSampleJson();
     const name = dataModule.BM_CII_MANAGED_STAGE_SAMPLE_NAME || 'BM_CII_INPUT_managed_stage.json';
@@ -1095,9 +1596,13 @@ function updateDrawerSummary(audit = {}) {
 function updateUxmlUiSummary(sourceName, basename, audit = {}, detected = {}) {
   const u = audit.uxml || {};
   const omittedCount = u.omittedItems?.length || 0;
+  const notUnderstoodCount = u.notUnderstoodRestraintCount || 0;
+  const axesWarn = u.axes && u.axes.stated === false ? 'AXES_NOT_STATED (+Z assumed)' : '';
   const extras = [];
+  if (axesWarn) extras.push(axesWarn);
   if (audit.supportScale && Math.abs(audit.supportScale - 1) > 1e-3) extras.push(`supScale=${audit.supportScale}x`);
   if (audit.isonoteBoardCount > 0) extras.push(`ISONOTE=${audit.isonoteBoardCount}`);
+  if (notUnderstoodCount) extras.push(`${notUnderstoodCount} restraint(s) not understood`);
   if (omittedCount) extras.push(`${omittedCount} omitted`);
   const extraText = extras.length ? `, ${extras.join(', ')}` : '';
   const statusEl = document.getElementById('conversionStatus');
@@ -1106,7 +1611,8 @@ function updateUxmlUiSummary(sourceName, basename, audit = {}, detected = {}) {
   }
   const hint = document.getElementById('drawerSummaryHint');
   if (hint) {
-    hint.textContent = `UXML (${sourceName}): ${audit.componentCount || 0} components, ${u.physicalSupportCount ?? audit.supportCount ?? 0} supports${audit.isonoteBoardCount ? `, ${audit.isonoteBoardCount} ISONOTE boards` : ''}; ready to download ${basename}.rvm / .att / .audit.json.`;
+    const warnSuffix = [axesWarn, notUnderstoodCount ? `${notUnderstoodCount} not understood` : ''].filter(Boolean).join('; ');
+    hint.textContent = `UXML (${sourceName}): ${audit.componentCount || 0} components, ${u.physicalSupportCount ?? audit.supportCount ?? 0} supports${audit.isonoteBoardCount ? `, ${audit.isonoteBoardCount} ISONOTE boards` : ''}${warnSuffix ? ` [${warnSuffix}]` : ''}; ready to download ${basename}.rvm / .att / .audit.json.`;
   }
 }
 

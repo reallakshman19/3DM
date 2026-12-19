@@ -1,4 +1,4 @@
-import { buildContractCylinderPrimitive } from './rvm-cylinder-primitive-builder.js?v=bust-cache-4';
+import { buildContractCylinderPrimitive } from './rvm-cylinder-primitive-builder.js';
 
 export const MANAGED_STAGE_COMPONENT_RECIPE_SCHEMA = 'ManagedStagePipingComponentRecipe.v1';
 

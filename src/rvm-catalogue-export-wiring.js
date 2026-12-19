@@ -1,7 +1,7 @@
 import {
   buildRvmValveFlangeCatalogueExport,
   RVM_CATALOGUE_SUPPORTED_PRIMITIVE_KINDS
-} from './rvm-catalogue-primitive-translator.js?v=bust-cache-4';
+} from './rvm-catalogue-primitive-translator.js';
 
 export const RVM_CATALOGUE_EXPORT_WIRING_SCHEMA = 'RvmCatalogueExportWiring.v1';
 

@@ -1,0 +1,4 @@
+# The shared uxml-axes/1 files are pinned by sha256 in tests/uxml-axes-adoption.test.mjs.
+# Never convert their line ends, or every Windows checkout breaks the pin.
+vendor/uxml-axes/* -text
+docs/uxml-axes/* -text

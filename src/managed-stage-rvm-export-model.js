@@ -1,42 +1,42 @@
 import {
   buildManagedStageGeometryContractSet
-} from './managed-stage-geometry-contract.js?v=bust-cache-4';
+} from './managed-stage-geometry-contract.js';
 import {
   applyManagedStageElbowTangentHints,
   auditManagedStageElbowTangentHints
-} from './managed-stage-elbow-tangent-hints.js?v=bust-cache-4';
+} from './managed-stage-elbow-tangent-hints.js';
 import {
   applyManagedStageInputXmlBendExclusion
-} from './managed-stage-inputxml-bend-exclusion.js?v=bust-cache-4';
+} from './managed-stage-inputxml-bend-exclusion.js';
 import {
   applyManagedStageInputXmlNodeLocalElbows
-} from './managed-stage-inputxml-node-local-elbows.js?v=bust-cache-5-safe-inputxml';
-import { recoverManagedStageCode4Bends } from './managed-stage-rvm-bend-recovery.js?v=bust-cache-5-safe-inputxml';
+} from './managed-stage-inputxml-node-local-elbows.js';
+import { recoverManagedStageCode4Bends } from './managed-stage-rvm-bend-recovery.js';
 import {
   applyManagedStageInputXmlBendEndpointLock
-} from './managed-stage-inputxml-bend-endpoint-lock.js?v=bust-cache-4';
+} from './managed-stage-inputxml-bend-endpoint-lock.js';
 import {
   applyManagedStageInputXmlBranchFittingInference
-} from './managed-stage-inputxml-branch-fitting-inference.js?v=bust-cache-4';
+} from './managed-stage-inputxml-branch-fitting-inference.js';
 import {
   resolveManagedStageJsonProcessingConfig
-} from './managed-stage-json-processing-config.js?v=bust-cache-4';
+} from './managed-stage-json-processing-config.js';
 import {
   MANAGED_STAGE_RVM_MATERIALS,
   managedStageComponentClass,
   managedStageMaterialForClass,
   planManagedStagePrimitives
-} from './managed-stage-rvm-primitive-planner.js?v=bust-cache-4';
-import { resolveExplicitManagedStageBendDetails } from './managed-stage-explicit-bend-details.js?v=bust-cache-4';
-import { buildTopologyGatedManagedStageSupportRvmExportNodes } from './managed-stage-topology-gated-support-rvm-export.js?v=bust-cache-4';
-import { buildManagedStageTopologyAudit } from './managed-stage-uxml-topology-adapter.js?v=bust-cache-4';
-import { point3 } from './managed-stage-topology-audit.js?v=bust-cache-4';
+} from './managed-stage-rvm-primitive-planner.js';
+import { resolveExplicitManagedStageBendDetails } from './managed-stage-explicit-bend-details.js';
+import { buildTopologyGatedManagedStageSupportRvmExportNodes } from './managed-stage-topology-gated-support-rvm-export.js';
+import { buildManagedStageTopologyAudit } from './managed-stage-uxml-topology-adapter.js';
+import { point3 } from './managed-stage-topology-audit.js';
 import {
   SUPPORT_MARKER_PRIMITIVE_CAPS,
   SUPPORT_MARKER_PRIMITIVE_POLICY_SCHEMA,
   buildSupportMarkerRvmNode
-} from './support-marker-primitive-policy.js?v=bust-cache-4';
-import { buildIsonoteSignageGeometry } from './rvm-vector-text.js?v=bust-cache-7-uxml';
+} from './support-marker-primitive-policy.js';
+import { buildIsonoteSignageGeometry } from './rvm-vector-text.js';
 
 export function buildManagedStageRvmExportModel(profile, options = {}) {
   const processingConfig = resolveManagedStageJsonProcessingConfig(profile, options);

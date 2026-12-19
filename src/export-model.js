@@ -1,10 +1,11 @@
-import { parseIsonoteExpectedRecords } from './parser.js?v=bust-cache-4';
-import { buildUxmlIsonoteMap } from './uxml-parser.js?v=bust-cache-7-uxml';
-import { buildIsonoteSignageGeometry } from './rvm-vector-text.js?v=bust-cache-7-uxml';
+import { parseIsonoteExpectedRecords } from './parser.js';
+import { modelUpVector } from './model-up-axis.js';
+import { buildUxmlIsonoteMap } from './uxml-parser.js';
+import { buildIsonoteSignageGeometry } from './rvm-vector-text.js';
 import {
   SUPPORT_MARKER_PRIMITIVE_POLICY_SCHEMA,
   buildSupportMarkerRvmNode
-} from './support-marker-primitive-policy.js?v=bust-cache-4';
+} from './support-marker-primitive-policy.js';
 
 const MATERIALS = {
   pipe: 12,
@@ -144,7 +145,7 @@ function createAnnotationNodes(model, options, elementByNode) {
 
   if (shouldEmitIsonotes) {
     const sScale = normalizeSupportScale(options.supportScale);
-    const modelUp = resolveModelUpAxis(model);
+    const modelUp = modelUpVector(model);
     const restraintByNode = buildRestraintHostIndex(model);
     const sourceEntries = isUxml
       ? [...buildUxmlIsonoteMap(model, customText).entries()]
@@ -302,7 +303,7 @@ function createUxmlComponentNode(element, elementByNode, model) {
   const material = componentMaterial(element);
   const baseName = safeName(element.id);
   const dir = normalize(fullDelta);
-  const modelUp = resolveModelUpAxis(model);
+  const modelUp = modelUpVector(model);
   const primitives = [];
 
   if (rawType === 'PIPE') {
@@ -819,7 +820,8 @@ function uxmlValvePrimitives({ baseName, fullStart, fullEnd, dir, fullLength, ra
     }
   }
 
-  const stemAxis = perpendicularUp(dir, modelUp);
+  const authoredStemAxis = resolveExplicitDirection(element.props?.operatorDir, dir);
+  const stemAxis = authoredStemAxis || perpendicularUp(dir, modelUp);
   const uAxis = dir;
   const vAxis = normalize(cross(stemAxis, uAxis));
 
@@ -978,13 +980,13 @@ function normalizeSupportScale(value) {
   return Number.isFinite(parsed) && parsed > 0 ? clampVal(parsed, 0.1, 10) : 1;
 }
 
-function resolveModelUpAxis(model) {
-  for (const r of model?.restraints || []) {
-    const ax = String(r?.axis || '').trim().toUpperCase();
-    if (ax === 'GLOBAL_Z' || ax === '+Z' || ax === '-Z' || ax === 'Z') return [0, 0, 1];
-    if (ax === 'GLOBAL_Y' || ax === '+Y' || ax === '-Y' || ax === 'Y') return [0, 1, 0];
-  }
-  return model?.sourceKind === 'UXML' ? [0, 0, 1] : [0, 1, 0];
+function resolveExplicitDirection(rawDir, pipeDir) {
+  if (!Array.isArray(rawDir) || rawDir.length < 3) return null;
+  const vec = [Number(rawDir[0]), Number(rawDir[1]), Number(rawDir[2])];
+  if (!vec.every(Number.isFinite) || vecLength(vec) <= 1e-6) return null;
+  const projected = sub(vec, scale(pipeDir, dot(vec, pipeDir)));
+  if (vecLength(projected) > 1e-4) return normalize(projected);
+  return null;
 }
 
 function perpendicularUp(dir, modelUp) {
@@ -1257,14 +1259,26 @@ function collectSupportRecords(model, options) {
 
 function normalizeInputXmlRestraints(model) {
   return model.restraints.map((restraint) => {
-    const family = classifyByTypeCode(restraint.typeCode);
+    if (restraint.userOverridden) {
+      return {
+        ...restraint,
+        sourceMode: restraint.sourceMode || 'ACTUAL_INPUTXML',
+        source: restraint.source || 'InputXML',
+        axis: restraint.axis || axisFromCosines(restraint) || 'PIPE_AXIAL',
+        sign: restraint.sign || '+',
+        loadText: restraint.loadText ?? null,
+        sourceNoteName: restraint.sourceNoteName || ''
+      };
+    }
+    // The InputXML reader has already named the family and the axis; models built elsewhere have not.
+    const family = restraint.family || classifyByTypeCode(restraint.typeCode);
     return {
       ...restraint,
       family,
       sourceMode: 'ACTUAL_INPUTXML',
       source: 'InputXML',
-      axis: axisFromCosines(restraint) || 'PIPE_AXIAL',
-      sign: 'UNKNOWN',
+      axis: restraint.axis || axisFromCosines(restraint) || 'PIPE_AXIAL',
+      sign: restraint.sign || 'UNKNOWN',
       loadText: null,
       sourceNoteName: ''
     };
@@ -1296,14 +1310,14 @@ function supportPrimitives(model, record, elementByNode, options = {}) {
   const node = nodePosition(model, record.node);
   if (!node) return [];
   const sScale = normalizeSupportScale(options.supportScale);
-  const modelUp = options.modelUp || resolveModelUpAxis(model);
-  const upDir = record.axis === 'GLOBAL_Z' ? [0, 0, 1] : record.axis === 'GLOBAL_Y' ? [0, 1, 0] : modelUp;
+  const modelUp = options.modelUp || modelUpVector(model);
+  const isUxmlRecord = record.source === 'UXML' || model?.sourceKind === 'UXML';
+  const upDir = isUxmlRecord ? [0, 0, 1] : modelUp;
   const point = pointFromNode(node);
   const tangent = normalize(record.hostTangent || localTangent(elementByNode, record.node));
   const od = positiveOptional(record.hostOdMm) ?? localOd(elementByNode, record.node);
   const contactRadius = od / 2;
   const visualLane = od * 2 / 3;
-  const isUxmlRecord = record.source === 'UXML' || model?.sourceKind === 'UXML';
   const useSnoutHead = isUxmlRecord;
   const axialLaneDir = Math.abs(dot(upDir, tangent)) < 0.85 ? scale(upDir, -1) : orthogonal(tangent);
   const gap = Number.isFinite(record.gapMm) ? (isUxmlRecord ? record.gapMm : record.gapMm * 10) : 0;
@@ -1312,9 +1326,22 @@ function supportPrimitives(model, record, elementByNode, options = {}) {
   const material = supportMaterial(record.family);
   const prefix = safeName(`${record.sourceClass}_${record.node}_${record.family}`);
 
+  if (record.notUnderstood || record.family === 'UNKNOWN_RESTRAINT') {
+    return [boxPrimitive(`${prefix}_NOT_UNDERSTOOD_BOX`, add(point, scale(upDir, Math.max(od, 100) * sScale)), [od * 0.5 * sScale, od * 0.5 * sScale, od * 0.5 * sScale], MATERIALS.warning)];
+  }
+
   if (record.family === 'REST') {
-    const tip = add(point, scale(upDir, -contactRadius - gap));
-    return arrowTowardTip(`${prefix}_PLUS_Y`, tip, upDir, symbolLength, arrowRadius, material, useSnoutHead);
+    const restDir = (Array.isArray(record.heldDirections) && record.heldDirections.length)
+      ? normalize(record.heldDirections[0])
+      : upDir;
+    if (record.unilateral === false && !record.userOverridden) {
+      const topTip = add(point, scale(restDir, contactRadius + gap));
+      const bottomTip = add(point, scale(restDir, -contactRadius - gap));
+      return arrowTowardTip(`${prefix}_DOWN`, topTip, scale(restDir, -1), symbolLength, arrowRadius, material, useSnoutHead)
+        .concat(arrowTowardTip(`${prefix}_UP`, bottomTip, restDir, symbolLength, arrowRadius, material, useSnoutHead));
+    }
+    const tip = add(point, scale(restDir, -contactRadius - gap));
+    return arrowTowardTip(`${prefix}_PLUS_Y`, tip, restDir, symbolLength, arrowRadius, material, useSnoutHead);
   }
 
   if (record.family === 'HOLDDOWN') {
@@ -1325,6 +1352,15 @@ function supportPrimitives(model, record, elementByNode, options = {}) {
   }
 
   if (record.family === 'GUIDE') {
+    if (Array.isArray(record.heldDirections) && record.heldDirections.length && !record.userOverridden) {
+      return record.heldDirections.flatMap((rawDir, idx) => {
+        const dir = normalize(rawDir);
+        const plusTip = add(point, scale(dir, contactRadius + gap));
+        const minusTip = add(point, scale(dir, -contactRadius - gap));
+        return arrowTowardTip(`${prefix}_PLUS_${idx + 1}`, plusTip, scale(dir, -1), symbolLength, arrowRadius, material, useSnoutHead)
+          .concat(arrowTowardTip(`${prefix}_MINUS_${idx + 1}`, minusTip, dir, symbolLength, arrowRadius, material, useSnoutHead));
+      });
+    }
     return guideAxesForTangent(tangent, modelUp).flatMap((axis) => {
       const dir = axisVector(`+${axis}`);
       const plusTip = add(point, scale(dir, contactRadius + gap));
@@ -1335,15 +1371,18 @@ function supportPrimitives(model, record, elementByNode, options = {}) {
   }
 
   if (record.family === 'LINE_STOP' || record.family === 'LIMIT' || record.family === 'ANCHOR') {
+    const axDir = (record.family !== 'ANCHOR' && Array.isArray(record.heldDirections) && record.heldDirections.length && !record.userOverridden)
+      ? normalize(record.heldDirections[0])
+      : tangent;
     const useDiag = record.family === 'ANCHOR' && isUxmlRecord;
     const anchorDiag = useDiag ? diagonalLanePerpToTangent(tangent, upDir) : axialLaneDir;
     const lane = scale(anchorDiag, useDiag ? (contactRadius + arrowRadius * 1.8) : visualLane);
     const center = add(point, lane);
     const separation = gap > 0 ? gap : 0;
-    const tipA = add(center, scale(tangent, separation / 2));
-    const tipB = add(center, scale(tangent, -separation / 2));
-    const axial = arrowTowardTip(`${prefix}_AXIAL_A`, tipA, scale(tangent, -1), symbolLength, arrowRadius, material, useSnoutHead)
-      .concat(arrowTowardTip(`${prefix}_AXIAL_B`, tipB, tangent, symbolLength, arrowRadius, material, useSnoutHead));
+    const tipA = add(center, scale(axDir, separation / 2));
+    const tipB = add(center, scale(axDir, -separation / 2));
+    const axial = arrowTowardTip(`${prefix}_AXIAL_A`, tipA, scale(axDir, -1), symbolLength, arrowRadius, material, useSnoutHead)
+      .concat(arrowTowardTip(`${prefix}_AXIAL_B`, tipB, axDir, symbolLength, arrowRadius, material, useSnoutHead));
     if (useDiag) {
       const lateral = allLateralAxesForTangent(tangent).flatMap((axis) => {
         const dir = axisVector(`+${axis}`);
@@ -1358,6 +1397,20 @@ function supportPrimitives(model, record, elementByNode, options = {}) {
   }
 
   if (record.family === 'AXIS_RESTRAINT') {
+    if (Array.isArray(record.heldDirections) && record.heldDirections.length && !record.userOverridden) {
+      const dir = normalize(record.heldDirections[0]);
+      const parallel = Math.abs(dot(dir, tangent)) > 0.85;
+      const lane = parallel ? scale(axialLaneDir, visualLane) : [0, 0, 0];
+      const radialDist = parallel ? (gap > 0 ? gap / 2 : 0) : (contactRadius + gap);
+      if (record.unilateral === false) {
+        const plusTip = add(add(point, lane), scale(dir, radialDist));
+        const minusTip = add(add(point, lane), scale(dir, -radialDist));
+        return arrowTowardTip(`${prefix}_${record.axis || 'AXIS'}_POS`, plusTip, scale(dir, -1), symbolLength, arrowRadius, material, useSnoutHead)
+          .concat(arrowTowardTip(`${prefix}_${record.axis || 'AXIS'}_NEG`, minusTip, dir, symbolLength, arrowRadius, material, useSnoutHead));
+      }
+      const pushTip = add(add(point, lane), scale(dir, -radialDist));
+      return arrowTowardTip(`${prefix}_${record.axis || 'AXIS'}`, pushTip, dir, symbolLength, arrowRadius, material, useSnoutHead);
+    }
     const dir = axisVector(record.axis || '+X');
     const parallel = Math.abs(dot(dir, tangent)) > 0.85;
     const lane = parallel ? scale(axialLaneDir, visualLane) : [0, 0, 0];
@@ -1393,8 +1446,11 @@ function supportAttributes(record, exportName, supportScale = 1) {
     SOURCE_NOTE_NAME: record.sourceNoteName || 'N/A',
     WARNING_TEXT: record.warningText || 'N/A',
     POPUP_REQUIRED: String(Boolean(record.popupRequired)),
+    USER_OVERRIDDEN: String(Boolean(record.userOverridden)),
+    OVERRIDE_KEY: record.physicalSupportId || record.supportMarkerId || record.id || (record.node ? `node:${record.node}` : 'N/A'),
     SUPPORT_SCALE: String(supportScale),
     TARGET_VIEWER: 'Navisworks',
+    ...(record.id ? { RESTRAINT_ID: record.id } : {}),
     ...(isUxml ? {
       PHYSICAL_SUPPORT_ID: record.physicalSupportId || 'N/A',
       COMPONENT_ID: record.componentId || 'N/A',
@@ -1402,7 +1458,10 @@ function supportAttributes(record, exportName, supportScale = 1) {
       HOST_COMPONENT_ID: record.hostComponentId || 'N/A',
       HOST_SEGMENT_ID: record.hostSegmentId || 'N/A',
       HOST_STATION_MM: record.hostStationMm ?? 'N/A',
-      HOST_CONFIDENCE: record.hostConfidence || 'N/A'
+      HOST_CONFIDENCE: record.hostConfidence || 'N/A',
+      NOT_UNDERSTOOD: String(Boolean(record.notUnderstood)),
+      ...(record.problemCode ? { PROBLEM_CODE: record.problemCode } : {}),
+      ...(record.rowProblem ? { ROW_PROBLEM: record.rowProblem } : {})
     } : {})
   };
 }

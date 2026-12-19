@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { cylinderBetween, mat } from './geometry.js?v=bust-cache-4';
-import { createManagedStagePreviewScene as createRawManagedStagePreviewScene } from './managed-stage-preview-scene.js?v=bust-cache-4';
-import { resolveExplicitManagedStageBendDetails, summarizeExplicitBendRows } from './managed-stage-explicit-bend-details.js?v=bust-cache-4';
+import { cylinderBetween, mat } from './geometry.js';
+import { createManagedStagePreviewScene as createRawManagedStagePreviewScene } from './managed-stage-preview-scene.js';
+import { resolveExplicitManagedStageBendDetails, summarizeExplicitBendRows } from './managed-stage-explicit-bend-details.js';
 
 export function createManagedStagePreviewScene(sourceTextOrJson, options = {}) {
   const json = parseManagedStageJson(sourceTextOrJson);

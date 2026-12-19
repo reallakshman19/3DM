@@ -39,9 +39,13 @@ assertEndpointLockedCylinderPrimitive(flangePrimitive, { contract: flangePairCon
 const planned = profile.geometryRecords.flatMap((record, index) => planManagedStagePrimitives(record, { elementIndex: index }));
 const cylinders = planned.filter((primitive) => primitive.kind === 'cylinder');
 const elbows = planned.filter((primitive) => primitive.kind === 'elbow');
+const snouts = planned.filter((primitive) => primitive.kind === 'snout');
+const spheres = planned.filter((primitive) => primitive.kind === 'sphere');
 const cylinderSourceNames = new Set(cylinders.map((primitive) => primitive.sourceContractName).filter(Boolean));
-assert.equal(cylinders.length, 65, 'current BM_CII managed-stage fixture must emit the full pipe/flange/valve cylinder recipe set');
-assert.equal(elbows.length, 7);
+assert.equal(cylinders.length, 60, 'current BM_CII managed-stage fixture must emit the upgraded pipe/flange/valve cylinder recipe set');
+assert.equal(elbows.length, 0);
+assert.equal(snouts.length, 6);
+assert.equal(spheres.length, 6);
 assert.ok([...cylinderSourceNames].some((name) => /PIPE/.test(name)), 'pipe cylinders must remain present');
 assert.ok([...cylinderSourceNames].some((name) => /FLANGE|FLANGE_PAIR/.test(name)), 'flange/flange-pair cylinders must remain present');
 assert.ok([...cylinderSourceNames].some((name) => /VALVE|FLANGED_VALVE/.test(name)), 'valve/flanged-valve cylinders must remain present');

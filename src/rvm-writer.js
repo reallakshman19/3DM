@@ -1,12 +1,12 @@
-import { normalizeRvmMaterialId, rvmMaterialIdForNode } from './rvm-material-layer-contract.js?v=bust-cache-4';
-import { rvmPrimitiveCodeForKind } from './rvm-primitive-kind-contract.js?v=bust-cache-4';
-import { buildRvmPrimitiveTransform } from './rvm-axis-basis-policy.js?v=bust-cache-4';
-import { resolveRvmCntbPosition } from './rvm-cntb-coordinate-policy.js?v=bust-cache-4';
-import { RVM_COLR_BODY_VERSION, collectRvmColrMaterialRecords } from './rvm-colr-material-policy.js?v=bust-cache-4';
+import { normalizeRvmMaterialId, rvmMaterialIdForNode } from './rvm-material-layer-contract.js';
+import { rvmPrimitiveCodeForKind } from './rvm-primitive-kind-contract.js';
+import { buildRvmPrimitiveTransform } from './rvm-axis-basis-policy.js';
+import { resolveRvmCntbPosition } from './rvm-cntb-coordinate-policy.js';
+import { RVM_COLR_BODY_VERSION, collectRvmColrMaterialRecords } from './rvm-colr-material-policy.js';
 import {
   assertExperimentalRvmCode4ElbowWriterCandidate,
   buildRvmCode4ElbowLocalBbox
-} from './rvm-experimental-code4-elbow-writer-policy.js?v=bust-cache-4';
+} from './rvm-experimental-code4-elbow-writer-policy.js';
 
 /**
  * Writes a compact binary AVEVA Review Model tree for Navisworks import.

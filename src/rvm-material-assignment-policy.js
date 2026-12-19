@@ -1,4 +1,4 @@
-import { normalizeRvmMaterialId } from './rvm-material-layer-contract.js?v=bust-cache-4';
+import { normalizeRvmMaterialId } from './rvm-material-layer-contract.js';
 
 export const RVM_MATERIAL_ASSIGNMENT_POLICY_SCHEMA = 'RvmMaterialAssignmentPolicy.v1';
 

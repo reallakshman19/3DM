@@ -1,4 +1,4 @@
-import { normalizeManagedStageSupportGapAttributes } from './managed-stage-support-gap-mapper.js?v=bust-cache-4';
+import { normalizeManagedStageSupportGapAttributes } from './managed-stage-support-gap-mapper.js';
 
 export const MANAGED_STAGE_SUPPORT_MAPPER_CONFIG_SCHEMA = 'ManagedStageSupportMapperConfig.v1';
 export const MANAGED_STAGE_SUPPORT_MAPPER_PREFLIGHT_SCHEMA = 'ManagedStageSupportMapperPreflight.v1';

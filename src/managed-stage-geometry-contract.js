@@ -1,4 +1,4 @@
-import { distance, point3 } from './managed-stage-topology-audit.js?v=bust-cache-4';
+import { distance, point3 } from './managed-stage-topology-audit.js';
 
 const EPS_MM = 0.001;
 const SUPPORTED_DTXR = new Set(['PIPE', 'UNSPECIFIED', 'BEND', 'FLANGE', 'FLANGE_PAIR', 'REDUCER', 'VALVE', 'FLANGED_VALVE']);

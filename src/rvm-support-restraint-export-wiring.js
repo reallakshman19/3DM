@@ -1,8 +1,9 @@
 import {
   buildSupportRestraintPrimitiveRecords,
   assertSupportRestraintWriterSafePrimitives
-} from './support-restraint-primitive-adapter.js?v=bust-cache-7-uxml';
-import { resolveSupportRestraintVisualSpec } from './support-restraint-visual-catalog.js?v=bust-cache-4';
+} from './support-restraint-primitive-adapter.js';
+import { resolveSupportRestraintVisualSpec } from './support-restraint-visual-catalog.js';
+import { modelUpVector } from './model-up-axis.js';
 
 /**
  * Replaces production support/restraint symbol primitives with the shared
@@ -34,7 +35,7 @@ export function applySupportRestraintCatalogueExportParity(exportModel, model, o
   const families = new Set();
 
   const supportScale = normalizeSupportScale(options.supportScale);
-  const modelUp = model?.sourceKind === 'UXML' ? [0, 0, 1] : [0, 1, 0];
+  const modelUp = modelUpVector(model);
 
   for (const supportNode of supportNodes) {
     const attrs = supportNode.attributes || {};
@@ -47,11 +48,20 @@ export function applySupportRestraintCatalogueExportParity(exportModel, model, o
       axis: attrs.AXIS,
       typeCode: attrs.FAMILY
     });
+    const matchedRecord = supportRecordByNode.get(String(attrs.RESTRAINT_ID || attrs.ID || supportNode.name || ''))
+      || supportRecordByNode.get(`${attrs.NODE}:${attrs.FAMILY}:${attrs.PHYSICAL_SUPPORT_ID || 'N/A'}`)
+      || supportRecordByNode.get(`${attrs.NODE}:${attrs.FAMILY}:${attrs.SOURCE_NOTE_NAME || 'N/A'}`)
+      || null;
     const record = {
       node: nodeId,
       family: attrs.FAMILY,
       axis: attrs.AXIS,
       sign: attrs.SIGN,
+      unilateral: matchedRecord?.unilateral,
+      bidirectional: matchedRecord?.bidirectional,
+      heldDirections: matchedRecord?.heldDirections || null,
+      notUnderstood: Boolean(matchedRecord?.notUnderstood || attrs.NOT_UNDERSTOOD === 'true'),
+      userOverridden: Boolean(matchedRecord?.userOverridden || attrs.USER_OVERRIDDEN === 'true'),
       sourceClass: attrs.SOURCE_CLASS,
       source: attrs.SOURCE,
       sourceMode: attrs.SOURCE_MODE,
@@ -60,9 +70,6 @@ export function applySupportRestraintCatalogueExportParity(exportModel, model, o
       sourceNoteName: attrs.SOURCE_NOTE_NAME,
       material: supportNode.material
     };
-    const matchedRecord = supportRecordByNode.get(String(attrs.ID || supportNode.name || ''))
-      || supportRecordByNode.get(`${attrs.NODE}:${attrs.FAMILY}:${attrs.SOURCE_NOTE_NAME}`)
-      || null;
     const primitives = buildSupportRestraintPrimitiveRecords(record, {
       point: pointFromNode(pointNode),
       tangent: matchedRecord?.hostTangent || localTangent(elementByNode, nodeId),
@@ -182,8 +189,10 @@ function buildSupportRecordIndex(model) {
   const index = new Map();
   for (const r of model?.restraints || []) {
     if (r?.id) index.set(String(r.id), r);
-    const key = `${r?.node}:${r?.family}:${r?.sourceNoteName || 'N/A'}`;
-    if (!index.has(key)) index.set(key, r);
+    for (const suffix of [r?.physicalSupportId || 'N/A', r?.sourceNoteName || 'N/A']) {
+      const key = `${r?.node}:${r?.family}:${suffix}`;
+      if (!index.has(key)) index.set(key, r);
+    }
   }
   return index;
 }

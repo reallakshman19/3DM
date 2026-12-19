@@ -1,6 +1,6 @@
-import { buildEndpointLockedCylinderPrimitive } from './rvm-cylinder-primitive-builder.js?v=bust-cache-4';
-import { buildManagedStageSupportRvmExportNodes } from './managed-stage-support-rvm-export.js?v=bust-cache-4';
-import { resolveManagedStageSupportTopologyGate, summarizeManagedStageSupportTopologyGates } from './managed-stage-topology-gated-support-preview.js?v=bust-cache-4';
+import { buildEndpointLockedCylinderPrimitive } from './rvm-cylinder-primitive-builder.js';
+import { buildManagedStageSupportRvmExportNodes } from './managed-stage-support-rvm-export.js';
+import { resolveManagedStageSupportTopologyGate, summarizeManagedStageSupportTopologyGates } from './managed-stage-topology-gated-support-preview.js';
 
 export const MANAGED_STAGE_TOPOLOGY_GATED_SUPPORT_RVM_SCHEMA = 'ManagedStageTopologyGatedSupportRvmExport.v3';
 export const MANAGED_STAGE_SUPPORT_COMPLETENESS_AUDIT_SCHEMA = 'ManagedStageSupportCompletenessAudit.v2';

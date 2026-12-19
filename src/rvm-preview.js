@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { createNodeLabel, createTextPlane, cylinderBetween, mat } from './geometry.js?v=bust-cache-4';
+import { createNodeLabel, createTextPlane, cylinderBetween, mat } from './geometry.js';
+import { buildThreeObjectsFromGraphicIR } from './graphic-mapping/three-adapter.js';
 
 const PREVIEW_COLORS = {
   pipe: 0xf0f4f8,
@@ -63,6 +64,27 @@ export function createRvmPreviewScene(exportModel, options = {}) {
   const materialMap = buildPreviewMaterialMap(exportModel);
   addNode(root, exportModel.root, materialMap);
   if (recenter) frameScene(scene);
+  return scene;
+}
+
+/**
+ * Creates a Three.js scene directly from unified GraphicMappingProtocol.v1 IR items.
+ */
+export function createGraphicProtocolPreviewScene(irItems, options = {}) {
+  const scene = new THREE.Scene();
+  scene.name = options.sceneName || 'GRAPHIC_PROTOCOL_PREVIEW_SCENE';
+  const root = buildThreeObjectsFromGraphicIR(THREE, irItems, {
+    sceneScale: options.sceneScale ?? 1,
+    groupName: 'GRAPHIC_PROTOCOL_PREVIEW_ROOT',
+    ...options
+  });
+  scene.add(root);
+  scene.userData = {
+    ...(scene.userData || {}),
+    previewSource: 'graphic-mapping-protocol-ir',
+    recentered: options.recenter === true
+  };
+  if (options.recenter === true) frameScene(scene);
   return scene;
 }
 

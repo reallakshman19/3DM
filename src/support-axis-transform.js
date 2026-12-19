@@ -1,7 +1,7 @@
 import {
   NAVIS_TO_CANVAS_SUPPORT_AXIS_BASIS,
   resolveSemanticNavisAxisToken
-} from './support-axis-basis-config.js?v=bust-cache-4';
+} from './support-axis-basis-config.js';
 
 export const SUPPORT_AXIS_TRANSFORM_SCHEMA = 'SupportAxisTransform.v3';
 

@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { COLORS, mat } from './geometry.js?v=bust-cache-4';
+import { COLORS, mat } from './geometry.js';
 import {
   invertSupportAxis,
   normalizeSupportAxisToken,
   supportAxisVector
-} from './support-axis-transform.js?v=bust-cache-4';
+} from './support-axis-transform.js';
 
 export const SUPPORT_MARKER_CONTRACT_SCHEMA = 'SupportMarkerContract.v1';
 export const SUPPORT_MARKER_PRIMITIVE_POLICY_SCHEMA = 'SupportMarkerPrimitivePolicy.v1';
@@ -112,6 +112,8 @@ export function buildSupportMarkerUserData(support, inputExtra) {
     confidence: support?.confidence ?? support?.isonote?.confidence ?? support?.isonoteMatch?.confidence ?? 0,
     warningCode: support?.warningCode || '',
     warningMessage: support?.warningMessage || '',
+    popupRequired: Boolean(support?.popupRequired),
+    userOverridden: Boolean(support?.userOverridden),
     sourcePath: support?.sourcePath || '',
     sourceAttributes,
     sourceAttributesJson: stableJson(sourceAttributes),
@@ -505,6 +507,8 @@ export function buildSupportMarkerRvmAttributes(support, markerId) {
     ISONOTE_MATCH_CONFIDENCE: String(userData.confidence),
     WARNING_CODE: userData.warningCode,
     WARNING_MESSAGE: userData.warningMessage,
+    POPUP_REQUIRED: String(Boolean(support?.popupRequired)),
+    USER_OVERRIDDEN: String(Boolean(support?.userOverridden)),
     DIAGNOSTICS_JSON: userData.diagnosticsJson,
     TARGET_VIEWER: 'Navisworks',
     RVM_SUPPORT_MARKER_ALLOWED_CODES: '2,8,9',

@@ -1,4 +1,4 @@
-import './phase24b-ui-exposure-controller.js?v=phase30-origin-marquee-visible';
+import './phase24b-ui-exposure-controller.js';
 
 const LEGEND_ID = 'colorByLegendPanel';
 

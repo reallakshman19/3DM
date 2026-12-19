@@ -1,0 +1,66 @@
+================================================================================
+PLATFORM ADAPTERS BASIS: SVG, THREE.JS & RVM/CAD (GraphicMappingProtocol.v1)
+================================================================================
+
+1. SHARED PRINCIPLE
+   All three renderers consume the EXACT same immutable IR arrays emitted by
+   `compileSupportGraphicIR` and `compileComponentGraphicIR`. Adapters contain ZERO
+   engineering classification or gap heuristics.
+
+2. SVG ADAPTER (`svg-adapter.js` - `SvgGraphicAdapter.v1`)
+   - Input  : IR item or array, plus projection preset or custom basis { right, up, forward }
+              Presets: iso_ne, iso_z_up, plan_xy, plan_xz, elev_xy, elev_xz, elev_yz
+   - View Transform:
+       x2d = dot(p3d, view.right)
+       y2d = -dot(p3d, view.up)     // SVG Y increases downward
+       depth = dot(p3d, view.forward)
+   - Anti-Collapse Rules:
+     1) Foreshortened Support Arrows (|depth| > 0.88 or 2D length < 0.15):
+        NEVER draw a collapsed 0-length line. Swap to piping bullseye symbol
+        (`data-foreshortened="true"`): circle + center dot (toward viewer, depth >= 0)
+        or circle + 'x' cross (away from viewer, depth < 0).
+     2) 2D Axial Lane Screen Fallback:
+        If an `isAxialParallel` support arrow sits on a 3D lane whose projection
+        parallel-to-camera collapses (< 0.35 * OD perpendicular to projected pipe
+        axis), shift BOTH base and tip perpendicularly in 2D screen space by OD * 2/3.
+     3) End-On Valve / Flange Projection (|dot(component.dir, forward)| > 0.88):
+        Draw concentric flange/pipe rings (`data-end-on="true"`) plus a radially
+        projecting valve stem + handwheel ring along projected `operatorDir`.
+     4) Minimum Stroke & Legibility Floor (`minStrokePx`):
+        Ensures thin flange bars, stems, and arrowheads remain crisp at any zoom.
+
+3. THREE.JS ADAPTER (`three-adapter.js` - `ThreeGraphicAdapter.v1`)
+   - Pattern: Pure dependency injection (`buildThreeObjectsFromGraphicIR(THREE, ir, opts)`).
+   - Units  : Multiplies authoring mm by `sceneScale` (default `0.01` or `0.001`).
+   - Primitive Map:
+       * cylinder     -> CylinderGeometry between endpoints
+       * frustum      -> CylinderGeometry(rTop, rBottom, h) + top-end shear if eccentric
+       * sphere       -> SphereGeometry
+       * torus_ring   -> TorusGeometry oriented along normalDir
+       * arc_elbow    -> TubeGeometry along QuadraticBezierCurve3(ep1, cp, ep2)
+       * arrow        -> shaft CylinderGeometry + ConeGeometry head
+       * coil         -> helical TubeGeometry along axisDir + bracket CylinderGeometry
+       * warning_badge-> ShapeGeometry warning triangle
+       * axis_cue     -> Line along unresolved axis
+   - Metadata: Stamps standardized `userData` (`family`, `subtype`, `popupRequired`,
+     `resolutionState`, `dimensionsAudit`, `spanContinuity`) on every group and mesh.
+
+4. RVM / CAD ADAPTER (`rvm-adapter.js` - `RvmGraphicAdapter.v1`)
+   - Basis Boundary: Applies optional `basisTransform` (e.g. `identity`,
+     `canvasEngineeringToNavis` = [[-z], [-x], [y]], `yUpToZUp`, `zUpToYUp`, or
+     custom right-handed 3x3 matrix) strictly at export compilation.
+   - Writer-Safe Primitive Map (code-2 Box, code-7 Snout, code-8 Cylinder, code-9 Sphere):
+       * cylinder     -> { kind: 'cylinder', center, direction, radius, length }
+       * frustum      -> { kind: 'snout', center, direction, radiusBottom, radiusTop, height, offsetX, offsetY }
+       * sphere       -> { kind: 'sphere', center, diameter }
+       * torus_ring   -> N-segment miter-extended cylinder chords
+       * arc_elbow    -> miter-extended cylinder arc segments along quadratic Bezier
+       * arrow        -> cylinder stem + snout cone head (or `arrowHeadStyle: 'compact-bar'`
+                         code-8 bar + perpendicular tick for legacy viewers restricting cones)
+       * coil         -> stacked coil cylinders + hanger rod / vertical-pipe side bracket
+       * warning_badge-> warning box
+       * axis_cue     -> cylinder cue
+   - ATT Export Attributes: Emits normalized properties including `GAP_RECORD_SCOPED='TRUE'`,
+     `GAP_CARRY_FORWARD='FALSE'`, `POPUP_REQUIRED`, `RESOLUTION_STATE`,
+     `SPAN_CONTINUITY_OK`, `DIMENSION_BASIS`, `OPERATOR_DIR_SOURCE`, `PROTOCOL_SCHEMA`.
+================================================================================
