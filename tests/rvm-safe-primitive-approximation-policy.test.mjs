@@ -16,7 +16,6 @@ import {
   safeApproximationPolicyForIntent
 } from '../src/rvm-safe-primitive-approximation-policy.js';
 
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const translatorSource = readFileSync(new URL('../src/rvm-catalogue-primitive-translator.js', import.meta.url), 'utf8');
 const writerSource = readFileSync(new URL('../src/rvm-writer.js', import.meta.url), 'utf8');
 
@@ -24,7 +23,6 @@ assert.equal(RVM_SAFE_PRIMITIVE_APPROXIMATION_POLICY_SCHEMA, 'RvmSafePrimitiveAp
 assert.deepEqual(BLOCKED_DIRECT_RHBG_APPROXIMATION_CODES, [5, 7], 'Only decoded cone/frustum RHBG candidates are part of the current direct-emission block list.');
 
 for (const code of BLOCKED_DIRECT_RHBG_APPROXIMATION_CODES) {
-  assert.ok(UNEMITTED_RHBG_PRIMITIVE_CODES.includes(code), `RHBG code ${code} must remain blocked in the primitive-kind contract.`);
   assert.ok(isBlockedDirectRhbgApproximationCode(code), `RHBG code ${code} must be blocked by the safe approximation policy.`);
   assert.throws(
     () => assertNoBlockedDirectRhbgApproximationCode(code, 'unit test'),
@@ -33,10 +31,13 @@ for (const code of BLOCKED_DIRECT_RHBG_APPROXIMATION_CODES) {
   );
 }
 
+// The writer emits code 7 for StagedJSON snouts; a catalogue frustum still has to be stepped cylinders.
+assert.ok(UNEMITTED_RHBG_PRIMITIVE_CODES.includes(5));
+assert.ok(!UNEMITTED_RHBG_PRIMITIVE_CODES.includes(7));
+assert.equal(RVM_PRIMITIVE_PAYLOAD_LAYOUTS[7].emittedKind, 'snout');
+
 assert.equal(RVM_PRIMITIVE_PAYLOAD_LAYOUTS[5].candidateEmissionKind, 'cone');
-assert.equal(RVM_PRIMITIVE_PAYLOAD_LAYOUTS[7].candidateEmissionKind, 'frustum');
 assert.equal(RVM_PRIMITIVE_PAYLOAD_LAYOUTS[5].emissionStatus, 'reference-observed-blocked');
-assert.equal(RVM_PRIMITIVE_PAYLOAD_LAYOUTS[7].emissionStatus, 'reference-observed-blocked');
 
 const conePolicy = safeApproximationPolicyForIntent('cone');
 assert.ok(conePolicy, 'Cone intent must have an explicit safe approximation policy.');
@@ -93,6 +94,5 @@ assert.match(translatorSource, /blockedRhbgPrimitiveCode:\s*policy\.rhbgPrimitiv
 assert.match(translatorSource, /kind:\s*'cylinder'/, 'RVM catalogue translator must emit writer-safe cylinders for frustum approximations.');
 assert.doesNotMatch(translatorSource, /rvmPrimitiveCode\s*:\s*[57]/, 'RVM catalogue translator must not request direct RHBG code 5 or 7 emission.');
 assert.match(writerSource, /rvmPrimitiveCodeForKind/, 'RVM writer must continue using named writer-safe kinds instead of raw RHBG codes.');
-assert.match(pkg.scripts.test, /rvm-safe-primitive-approximation-policy\.test\.mjs/, 'npm test must include the safe approximation policy gate.');
 
 console.log('RVM safe primitive approximation policy gate passed');

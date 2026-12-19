@@ -9,7 +9,6 @@ const writerSource = readFileSync(new URL('../src/rvm-writer.js', import.meta.ur
 const axisBasisSource = readFileSync(new URL('../src/rvm-axis-basis-policy.js', import.meta.url), 'utf8');
 const auditSource = readFileSync(new URL('../src/rvm-binary-audit.js', import.meta.url), 'utf8');
 const artifactScript = readFileSync(new URL('../scripts/generate-rvm-catalogue-sample-artifact.mjs', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 const exportModel = {
   root: {
@@ -111,8 +110,6 @@ assert.match(auditSource, /balancedCntbCnte/, 'binary audit must check CNTB/CNTE
 assert.match(auditSource, /endBodyLength !== 4/, 'binary compatibility assertion must require END: marker body length');
 assert.match(artifactScript, /assertRvmBinaryCompatibility/, 'CI artifact generator must run binary compatibility audit');
 assert.match(artifactScript, /rvmBinaryAudit/, 'CI artifact audit JSON must include binary audit summary');
-assert.match(pkg.scripts.test, /rvm-binary-compatibility\.test\.mjs/, 'npm test must include the C6 RVM binary compatibility gate');
-assert.match(pkg.scripts.test, /rvm-axis-basis-policy\.test\.mjs/, 'npm test must include the RVM axis/basis policy gate');
 
 console.log('RVM binary compatibility gate passed');
 

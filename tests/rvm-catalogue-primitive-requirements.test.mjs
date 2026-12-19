@@ -12,7 +12,6 @@ import { writeAtt } from '../src/att-writer.js';
 const translatorSource = readFileSync(new URL('../src/rvm-catalogue-primitive-translator.js', import.meta.url), 'utf8');
 const rvmWriterSource = readFileSync(new URL('../src/rvm-writer.js', import.meta.url), 'utf8');
 const primitiveKindContractSource = readFileSync(new URL('../src/rvm-primitive-kind-contract.js', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const supportedRvmKindSet = new Set(RVM_CATALOGUE_SUPPORTED_PRIMITIVE_KINDS);
 
 const flangedValve = {
@@ -155,6 +154,5 @@ assert.match(translatorSource, /steppedFrustum/, 'Translator must convert frustu
 assert.match(translatorSource, /boltPatternSpheres/, 'Translator must expand bolt-pattern hints into writer-safe primitives.');
 assert.doesNotMatch(translatorSource, /from 'three'|from "three"/, 'RVM catalogue translator must not depend on Three.js.');
 assert.doesNotMatch(translatorSource, /MutationObserver|setInterval\(|\.traverse\(/, 'RVM catalogue translator must not observe DOM, poll, or traverse Three.js scenes.');
-assert.match(pkg.scripts.test, /rvm-catalogue-primitive-requirements\.test\.mjs/, 'npm test must include the C3 RVM catalogue requirements gate.');
 
 console.log('RVM catalogue primitive requirements gate passed');

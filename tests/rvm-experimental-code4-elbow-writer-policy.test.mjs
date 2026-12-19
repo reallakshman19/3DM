@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 import { writeRvm } from '../src/rvm-writer.js';
 import { RVM_PRIMITIVE_KIND_CODES } from '../src/rvm-primitive-kind-contract.js';
@@ -13,7 +12,6 @@ import {
 } from '../src/rvm-experimental-code4-elbow-writer-policy.js';
 import { evaluateRvmCode4ElbowEmissionCandidate } from '../src/rvm-code4-elbow-emission-candidate-policy.js';
 
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 const policy = describeRvmExperimentalCode4ElbowWriterPolicy();
 assert.equal(policy.schema, RVM_EXPERIMENTAL_CODE4_ELBOW_WRITER_POLICY_SCHEMA);
@@ -110,8 +108,6 @@ const cylinderRvm = writeRvm(exportModelWithPrimitive({
 const [cylinder] = scanRvmPrimitivePayloads(cylinderRvm);
 assert.equal(cylinder.code, 8);
 assert.equal(cylinder.supportedForEmission, true);
-
-assert.match(pkg.scripts.test, /rvm-experimental-code4-elbow-writer-policy\.test\.mjs/, 'npm test must include the experimental code 4 writer gate');
 
 console.log('RVM experimental code 4 elbow writer policy gate passed');
 

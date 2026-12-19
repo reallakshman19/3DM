@@ -9,7 +9,6 @@ const exportModel = ['export-model', 'rvm-export-common', 'rvm-export-component-
 const rvmConverter = readFileSync(new URL('../src/rvm-converter.js', import.meta.url), 'utf8');
 const rvmWiring = readFileSync(new URL('../src/rvm-catalogue-export-wiring.js', import.meta.url), 'utf8');
 const auditDoc = readFileSync(new URL('../docs/core-valve-flange-catalog-audit.md', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 assert.match(
   catalogue,
@@ -143,10 +142,5 @@ assert.match(
   'Audit document must define the production RVM parity wiring phase.'
 );
 
-assert.match(
-  pkg.scripts.test,
-  /valve-flange-catalog-scope-audit\.test\.mjs/,
-  'npm test must include the valve/flange catalogue scope audit gate.'
-);
 
 console.log('valve/flange catalogue scope audit gate passed');

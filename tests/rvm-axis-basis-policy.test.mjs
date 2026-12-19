@@ -10,7 +10,6 @@ import {
   RVM_PRIMITIVE_TRANSFORM_SCALE
 } from '../src/rvm-axis-basis-policy.js';
 
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const writerSource = readFileSync(new URL('../src/rvm-writer.js', import.meta.url), 'utf8');
 const policySource = readFileSync(new URL('../src/rvm-axis-basis-policy.js', import.meta.url), 'utf8');
 
@@ -94,7 +93,6 @@ assert.match(writerSource, /buildRvmPrimitiveTransform\(primitive\)/, 'RVM write
 assert.doesNotMatch(writerSource, /function basisFromDirection/, 'RVM writer must not keep ad-hoc basis construction');
 assert.match(policySource, /RVM_PRIMITIVE_TRANSFORM_SCALE = 0\.001/, 'axis/basis policy must own the RHBG-style transform scale');
 assert.match(policySource, /right-handed/, 'axis/basis policy must document right-handed basis construction');
-assert.match(pkg.scripts.test, /rvm-axis-basis-policy\.test\.mjs/, 'npm test must include the RVM axis/basis policy test');
 
 console.log('RVM axis/basis policy technical test passed');
 

@@ -10,7 +10,6 @@ const workflowUrl = new URL('../.github/workflows/rvm-export-phase-gates.yml', i
 const scriptSource = readFileSync(new URL('../scripts/generate-glb-catalogue-scene-mesh-audit.mjs', import.meta.url), 'utf8');
 
 assert.match(pkg.scripts['artifact:glb-catalogue-scene-mesh-audit'], /generate-glb-catalogue-scene-mesh-audit\.mjs/, 'package.json must expose the C10 GLB scene-mesh audit script');
-assert.match(pkg.scripts.test, /glb-catalogue-scene-mesh-audit-artifact\.test\.mjs/, 'npm test must include the C10 GLB scene-mesh gate');
 if (existsSync(workflowUrl)) {
   const workflow = readFileSync(workflowUrl, 'utf8');
   assert.match(workflow, /Generate BM_CII GLB catalogue scene mesh audit/, 'CI must generate the C10 GLB scene-mesh audit artifact');

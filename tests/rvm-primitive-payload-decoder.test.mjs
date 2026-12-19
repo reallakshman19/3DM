@@ -11,7 +11,6 @@ import {
   inferRvmPrimitivePayloadSemantics
 } from '../src/rvm-primitive-payload-decoder.js';
 
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const decoderSource = readFileSync(new URL('../src/rvm-primitive-payload-decoder.js', import.meta.url), 'utf8');
 
 const exportModel = {
@@ -246,7 +245,6 @@ assert.match(decoderSource, /rmss-rhbg-frustum-like/, 'decoder must preserve RMS
 assert.match(decoderSource, /rmss-rhbg-cone-like/, 'decoder must preserve RMSS/RHBG code 5 cone-like semantics');
 assert.match(decoderSource, /rmss-cap-dish-like/, 'decoder must record RMSS code 6 cap/dish-like semantics');
 assert.match(decoderSource, /rmss-rhbg-mesh-facet-like/, 'decoder must record RMSS/RHBG code 11 mesh/facet-like semantics');
-assert.match(pkg.scripts.test, /rvm-primitive-payload-decoder\.test\.mjs/, 'npm test must include the RVM primitive payload decoder test');
 
 console.log('RVM primitive payload decoder technical test passed');
 

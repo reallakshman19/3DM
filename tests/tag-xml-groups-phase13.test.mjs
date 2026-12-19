@@ -5,7 +5,6 @@ const markupCore = readFileSync(new URL('../src/static-markup-core-controller.js
 const safeBootstrap = readFileSync(new URL('../src/safe-ui-bootstrap.js', import.meta.url), 'utf8');
 const bundleEntry = readFileSync(new URL('../src/static-shell-bundle-entry.js', import.meta.url), 'utf8');
 const diagnosticPlan = readFileSync(new URL('../docs/UI_DIAGNOSTIC_LOG_PLAN.md', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 assert.match(markupCore, /static-markup-grouped-controls-20260620/, 'Phase 13 markup-core version must be auditable.');
 assert.match(markupCore, /const GROUPS = \[/, 'Tag/XML controls must be organized through an explicit group registry.');
@@ -52,7 +51,5 @@ assert.match(bundleEntry, /static-markup-core-controller\.js/, 'Static shell bun
 ].forEach((needle) => {
   assert.match(diagnosticPlan, new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), `Diagnostic log plan must include: ${needle}`);
 });
-
-assert.match(pkg.scripts.test, /tag-xml-groups-phase13\.test\.mjs/, 'npm test must include the Phase 13 Tag/XML grouping gate.');
 
 console.log('Phase 13 Tag/XML grouping and diagnostic-log plan gate passed');

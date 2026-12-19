@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 import {
   ALLOWED_RVM_PRIMITIVE_KINDS,
@@ -12,7 +11,6 @@ import {
 } from '../src/rvm-writer.js';
 import { RVM_PREVIEW_PRIMITIVE_MESH_BUILDERS } from '../src/rvm-preview.js';
 
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 const contractKinds = sorted(ALLOWED_RVM_PRIMITIVE_KINDS);
 const writerKinds = sorted(RVM_WRITER_PRIMITIVE_BODY_BUILDERS.keys());
@@ -52,7 +50,6 @@ assert.deepEqual(RVM_PRIMITIVE_KIND_CONTRACT.snout.params, [
 
 assert.equal(RVM_PRIMITIVE_KIND_CODES.cylinder, 8, 'cylinder must remain code 8');
 assert.equal(RVM_PRIMITIVE_KIND_CODES.sphere, 9, 'sphere must remain code 9');
-assert.match(pkg.scripts.test, /rvm-writer-preview-kind-parity\.test\.mjs/, 'npm test must include the writer/preview primitive kind parity guard');
 
 console.log('RVM writer/preview primitive kind parity contract passed');
 

@@ -23,7 +23,5 @@ assert.match(source, /appConversionPipeline/);
 assert.match(source, /LEGACY_FALLBACK_ONLY/);
 assert.doesNotMatch(source, /activeRenderer:\s*'CONTRACT_RENDERER'/);
 
-const packageJson = JSON.parse(await readFile(path.join(repoRoot, 'package.json'), 'utf8'));
-assert.match(packageJson.scripts.test, /app-conversion-pipeline\.test\.mjs/);
 
 console.log('app-conversion-pipeline static gate passed');

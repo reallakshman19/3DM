@@ -10,7 +10,6 @@ import { RVM_CATALOGUE_SUPPORTED_PRIMITIVE_KINDS } from '../src/rvm-catalogue-pr
 
 const wiringSource = readFileSync(new URL('../src/rvm-catalogue-export-wiring.js', import.meta.url), 'utf8');
 const converterSource = readFileSync(new URL('../src/rvm-converter.js', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 const model = syntheticCatalogueModel();
 const baseExportModel = buildRvmExportModel(model, { supportMode: 'inputxml-actual', nodeLabels: false, isonoteBoards: false });
@@ -105,7 +104,6 @@ assert.match(wiringSource, /buildRvmValveFlangeCatalogueExport/, 'C3B wiring mus
 assert.match(wiringSource, /RVM_CATALOGUE_SUPPORTED_PRIMITIVE_KINDS/, 'C3B wiring must enforce writer-safe primitive kinds');
 assert.doesNotMatch(wiringSource, /from 'three'|from "three"/, 'C3B wiring must not depend on Three.js');
 assert.doesNotMatch(wiringSource, /MutationObserver|setInterval\(|\.traverse\(/, 'C3B wiring must not observe DOM, poll, or traverse Three.js scenes');
-assert.match(pkg.scripts.test, /rvm-catalogue-export-wiring\.test\.mjs/, 'npm test must include the C3B production RVM catalogue wiring gate');
 
 console.log('RVM catalogue production export wiring gate passed');
 

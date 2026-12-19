@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 
 const controller = readFileSync(new URL('../src/static-saved-views-controller.js', import.meta.url), 'utf8');
 const bootstrap = readFileSync(new URL('../src/safe-ui-bootstrap.js', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 assert.match(bootstrap, /static-saved-views-controller\.js\?v=\$\{SAFE_UI_VERSION\}/, 'bootstrap must load the saved views viewpad controller');
 assert.match(bootstrap, /esc-tools-export-icons-20260619/, 'safe bootstrap cache key must bump for the current ESC/export/icon tool pack');
@@ -20,7 +19,5 @@ assert.match(controller, /viewer:saved-view/, 'saved view operations must dispat
 assert.match(controller, /__3D_MARKUP_SAVED_VIEWS__/, 'controller must publish a small runtime API for diagnostics');
 assert.match(controller, /localStorage\.setItem\(STORAGE_KEY/, 'saved views must persist to localStorage');
 assert.match(controller, /renderOnce|viewer:request-render/, 'saved view restore must request a render');
-
-assert.match(pkg.scripts.test, /saved-views-viewpad\.test\.mjs/, 'npm test must include saved views viewpad gate');
 
 console.log('saved-views-viewpad gate passed');

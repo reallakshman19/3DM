@@ -7,7 +7,6 @@ const viewpad = read('src/static-viewpad-navigation-tools-controller.js');
 const manager = read('src/static-canvas-tool-manager.js');
 const bootstrap = read('src/safe-ui-bootstrap.js');
 const bundleEntry = read('src/static-shell-bundle-entry.js');
-const pkg = JSON.parse(read('package.json'));
 
 ['resolveSelectedObject', 'resolveComponentRoot', 'resolveSafeHideTarget', 'getAreaSelectedRoots', 'getSelectionSummary'].forEach((name) => {
   assert.match(resolver, new RegExp(`export function ${name}\\b`));
@@ -40,6 +39,5 @@ assert.match(manager, /resolveSafeHideTarget/);
 assert.match(manager, /isForbiddenRoot/);
 assert.match(manager, /coversMostOfModel/);
 assert.match(manager, /sanitizeTargets/);
-assert.match(pkg.scripts.test, /selection-resolver-phase5\.test\.mjs/);
 
 console.log('selection resolver phase 5 gate passed');

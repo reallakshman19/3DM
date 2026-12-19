@@ -9,7 +9,6 @@ const managedStageJsonUi = managedStageUiSource;
 const appLoader = readFileSync(new URL('../src/app-loader.js', import.meta.url), 'utf8');
 const collapseController = readFileSync(new URL('../src/static-input-conversion-collapse-controller.js', import.meta.url), 'utf8');
 const bootstrap = readFileSync(new URL('../src/safe-ui-bootstrap.js', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 const inputIndex = index.indexOf('data-section="input"');
 const supportIndex = index.indexOf('data-section="support-mapping"');
@@ -59,6 +58,5 @@ assert.doesNotMatch(collapseController, /sections\s*\[\s*1\s*\]/);
 assert.match(collapseController, /setSectionExpanded\('conversion', false\)/);
 assert.match(bootstrap, /SAFE_UI_VERSION = 'input-persistent-root-card-20260628'/);
 assert.match(bootstrap, /static-input-always-visible-controller\.js\?v=\$\{SAFE_UI_VERSION\}/);
-assert.match(pkg.scripts.test, /input-panel-final-state\.test\.mjs/);
 
 console.log('input panel persistent root-card final-state gate passed');

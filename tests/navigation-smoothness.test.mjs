@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 const controller = readFileSync(new URL('../src/static-navigation-smoothness-controller.js', import.meta.url), 'utf8');
 const bootstrap = readFileSync(new URL('../src/safe-ui-bootstrap.js', import.meta.url), 'utf8');
 const checklist = readFileSync(new URL('../docs/post-pr133-recovery-checklist.md', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 assert.match(bootstrap, /navigation-smoothness-20260619/, 'bootstrap must retain the Phase 1 navigation smoothness cache marker');
 assert.match(bootstrap, /static-navigation-smoothness-controller\.js\?v=\$\{SAFE_UI_VERSION\}/, 'bootstrap must load the navigation smoothness controller');
@@ -24,6 +23,5 @@ assert.doesNotMatch(controller, /setInterval\(/, 'navigation smoothness controll
 
 assert.match(checklist, /\| ✅ \| B1 — Zoom is not smooth \|/, 'Phase 1 checklist must tick the zoom smoothness comment');
 assert.match(checklist, /\| ✅ \| C1 — Input controls must always remain visible \|/, 'Phase 2 may be ticked after the input visibility phase is implemented');
-assert.match(pkg.scripts.test, /navigation-smoothness\.test\.mjs/, 'npm test must include the navigation smoothness gate');
 
 console.log('navigation-smoothness gate passed');

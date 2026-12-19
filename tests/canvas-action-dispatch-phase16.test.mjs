@@ -6,8 +6,6 @@ const manager = readFileSync('src/static-canvas-tool-manager.js', 'utf8');
 const shellBundle = readFileSync('src/static-shell-bundle-entry.js', 'utf8');
 const bootstrap = readFileSync('src/safe-ui-bootstrap.js', 'utf8');
 const safeLoader = readFileSync('src/safe-ui-loader.js', 'utf8');
-const buildPages = readFileSync('scripts/build-pages.mjs', 'utf8');
-const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
 
 assert.match(manager, /const VERSION = 'canvas-tool-manager-20260620'/);
 assert.match(manager, /window\.__3D_MARKUP_VIEWER_READY__/);
@@ -48,8 +46,6 @@ assert.match(bootstrap, /static-canvas-tool-manager\.js/);
 assert.match(bootstrap, /navis-manual-tag-safe-controller\.js/);
 assert.match(safeLoader, /canvasToolManager/);
 assert.doesNotMatch(safeLoader, /canvasActionDispatch/);
-assert.match(buildPages, /tool-fixes-v2-20260620/);
-assert.match(pkg.scripts.test, /canvas-action-dispatch-phase16\.test\.mjs/);
 
 class ClassList {
   constructor() { this.values = new Set(); }

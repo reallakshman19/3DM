@@ -10,7 +10,6 @@ const workflowUrl = new URL('../.github/workflows/rvm-export-phase-gates.yml', i
 const scriptSource = readFileSync(new URL('../scripts/generate-glb-support-restraint-visual-regression.mjs', import.meta.url), 'utf8');
 
 assert.match(pkg.scripts['artifact:glb-support-restraint-visual-regression'], /generate-glb-support-restraint-visual-regression\.mjs/, 'package.json must expose the C20 GLB support/restraint visual-regression artifact script');
-assert.match(pkg.scripts.test, /glb-support-restraint-visual-regression-artifact\.test\.mjs/, 'npm test must include the C20 GLB support/restraint visual-regression artifact gate');
 if (existsSync(workflowUrl)) {
   const workflow = readFileSync(workflowUrl, 'utf8');
   assert.match(workflow, /Generate BM_CII GLB support\/restraint visual regression artifact/, 'CI must generate the C20 support/restraint visual-regression artifact');

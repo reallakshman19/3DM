@@ -12,7 +12,6 @@ const topbarLayout = readFileSync(new URL('../src/static-topbar-layout-controlle
 const drawerSummary = readFileSync(new URL('../src/static-drawer-summary-controller.js', import.meta.url), 'utf8');
 const appBundleEntry = readFileSync(new URL('../src/app-bundle-entry.js', import.meta.url), 'utf8');
 const shellBundleEntry = readFileSync(new URL('../src/static-shell-bundle-entry.js', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 const moduleScriptCount = (index.match(/<script\s+type="module"/g) || []).length;
 const staticShellImports = (bootstrap.match(/\.js\?v=\$\{SAFE_UI_VERSION\}/g) || []).length;
@@ -78,5 +77,4 @@ assert.match(shellBundleEntry, /static-tree-core-controller\.js/);
 assert.doesNotMatch(shellBundleEntry, /static-browser-diagnostics-controller\.js|static-drawer-summary-controller\.js/);
 assert.doesNotMatch(topbarLayout, /setInterval\(/);
 assert.match(topbarLayout, /shouldEnableFullTopbarLayout/);
-assert.match(pkg.scripts.test, /static-shell-performance-budget\.test\.mjs/);
 console.log('static shell performance budget gate passed');

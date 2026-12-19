@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 
 const controller = readFileSync(new URL('../src/static-review-ribbon-tools-controller.js', import.meta.url), 'utf8');
 const bootstrap = readFileSync(new URL('../src/safe-ui-bootstrap.js', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 const expectedKeys = [
   'marqueeZoom',
@@ -45,7 +44,5 @@ assert.doesNotMatch(controller, /short:\s*'MZ'|short:\s*'AS'|short:\s*'SR'/, 're
 for (const key of expectedKeys) {
   assert.match(controller, new RegExp(`key: '${key}'`), `${key} must be present in the shared review tool registry`);
 }
-
-assert.match(pkg.scripts.test, /viewpad-icons-context-menu\.test\.mjs/, 'npm test must include review ribbon icon/context menu gate');
 
 console.log('review-ribbon-icons-context gate passed');

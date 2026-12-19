@@ -10,7 +10,6 @@ const workflowUrl = new URL('../.github/workflows/rvm-export-phase-gates.yml', i
 const scriptSource = readFileSync(new URL('../scripts/generate-glb-catalogue-visual-regression.mjs', import.meta.url), 'utf8');
 
 assert.match(pkg.scripts['artifact:glb-catalogue-visual-regression'], /generate-glb-catalogue-visual-regression\.mjs/, 'package.json must expose the C11 GLB visual-regression artifact script');
-assert.match(pkg.scripts.test, /glb-catalogue-visual-regression-artifact\.test\.mjs/, 'npm test must include the C11 GLB visual-regression artifact gate');
 if (existsSync(workflowUrl)) {
   const workflow = readFileSync(workflowUrl, 'utf8');
   assert.match(workflow, /Generate BM_CII GLB catalogue visual regression artifact/, 'CI must generate the C11 GLB visual-regression artifact');

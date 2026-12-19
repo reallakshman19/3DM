@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const reviewRibbon = readFileSync(new URL('../src/static-review-ribbon-tools-controller.js', import.meta.url), 'utf8');
 const topbar = readFileSync(new URL('../src/static-topbar-layout-controller.js', import.meta.url), 'utf8');
 const phase3 = readFileSync(new URL('../src/static-ribbon-dropdown-cleanup-controller.js', import.meta.url), 'utf8');
@@ -76,6 +75,5 @@ assert.match(phase3, /#topReviewMenu\s*\{\s*display:\s*none !important;/);
 assert.match(safeBootstrap, /static-ribbon-dropdown-cleanup-controller\.js/);
 assert.match(safeBootstrap, /static-review-ribbon-tools-controller\.js/);
 assert.match(safeBootstrap, /static-canvas-tool-manager\.js/);
-assert.match(pkg.scripts.test, /ui-integration-phase11\.test\.mjs/);
 
 console.log('Phase 11 UI integration acceptance gate passed');

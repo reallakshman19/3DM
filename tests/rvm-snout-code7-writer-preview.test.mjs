@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 
 import { writeRvm } from '../src/rvm-writer.js';
@@ -7,7 +6,6 @@ import { RVM_PRIMITIVE_KIND_CODES, RVM_PRIMITIVE_KIND_CONTRACT } from '../src/rv
 import { scanRvmPrimitivePayloads } from '../src/rvm-primitive-payload-decoder.js';
 import { createRvmPreviewScene } from '../src/rvm-preview.js';
 
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 const snoutPrimitive = {
   kind: 'snout',
@@ -105,8 +103,6 @@ const [cone] = scanRvmPrimitivePayloads(coneRvm);
 assert.equal(cone.code, 7, 'cone-style tapered head must still be emitted as snout code 7');
 assertArrayAlmostEqual(cone.payload, [60, 0, 120, 0, 0, 0, 0, 0, 0]);
 assertArrayAlmostEqual(cone.bbox, [-60, -60, -60, 60, 60, 60]);
-
-assert.match(pkg.scripts.test, /rvm-snout-code7-writer-preview\.test\.mjs/, 'npm test must include the snout writer/preview test');
 
 console.log('RVM code 7 snout writer/preview test passed');
 

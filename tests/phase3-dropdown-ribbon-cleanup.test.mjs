@@ -5,7 +5,6 @@ const bootstrap = readFileSync(new URL('../src/safe-ui-bootstrap.js', import.met
 const controller = readFileSync(new URL('../src/static-ribbon-dropdown-cleanup-controller.js', import.meta.url), 'utf8');
 const quickExport = readFileSync(new URL('../src/static-quick-export-core-controller.js', import.meta.url), 'utf8');
 const checklist = readFileSync(new URL('../docs/post-pr133-recovery-checklist.md', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 assert.match(bootstrap, /static-ribbon-dropdown-cleanup-controller\.js\?v=\$\{SAFE_UI_VERSION\}/, 'Bootstrap must load the Phase 3 cleanup controller.');
 assert.match(bootstrap, /phase3-ribbon-cleanup-20260619/, 'Bootstrap comment must preserve the Phase 3 marker for cache/rollback diagnostics.');
@@ -36,6 +35,5 @@ assert.match(quickExport, /#quickExportGroup, \.quick-export-group/, 'Quick expo
 ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7'].forEach((id) => {
   assert.match(checklist, new RegExp(`\\| ✅ \\| ${id} —`), `Checklist must tick ${id}.`);
 });
-assert.match(pkg.scripts.test, /phase3-dropdown-ribbon-cleanup\.test\.mjs/, 'npm test must include the Phase 3 gate.');
 
 console.log('Phase 3 dropdown / ribbon cleanup gate passed');

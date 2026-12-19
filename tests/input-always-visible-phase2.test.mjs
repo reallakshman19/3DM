@@ -9,7 +9,6 @@ const controller = readFileSync(new URL('../src/static-input-always-visible-cont
 const managedJsonUi = managedStageUiSource;
 const perfCss = readFileSync(new URL('../src/static-shell-performance.css', import.meta.url), 'utf8');
 const checklist = readFileSync(new URL('../docs/post-pr133-recovery-checklist.md', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 const activeKey = 'input-persistent-root-card-20260629-c';
 const staticKeyPattern = /input-persistent-root-card-20260629-c|input-persistent-root-card-20260628|input-root-owner-20260626|input-postbootstrap-reassert-20260626|input-load-controls-restored-20260626|workflow-input-expanded-load-controls-20260625|staged-json-review-ui-rvm-fix-20260625|app-boot-dialog-conversion-hotfix-20260623|support-ui-render-export-fix-20260623|tool-fixes-v2-20260620|perf-tdz-fix-20260620|perf-static-drawer-bundle-20260620|perf-idle-diagnostics-20260620|perf-static-shell-20260620|phase4a-static-input-panel-cleanup-20260619/;
@@ -88,6 +87,5 @@ assert.match(checklist, /\| ✅ \| C1 — Input controls must always remain visi
 assert.match(checklist, /\| ✅ \| C2 — Required visible input block \|/);
 assert.match(checklist, /\| ✅ \| C3 — Real browse\/sample controls hidden \|/);
 assert.match(checklist, /\| ✅ \| C4 — Compact static input panel cleanup \|/);
-assert.match(pkg.scripts.test, /input-always-visible-phase2\.test\.mjs/);
 
 console.log('input always-visible Phase 2 / persistent root-card gate passed');

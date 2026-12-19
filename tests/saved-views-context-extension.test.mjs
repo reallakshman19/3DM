@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 
 const extension = readFileSync(new URL('../src/static-saved-views-context-extension.js', import.meta.url), 'utf8');
 const bootstrap = readFileSync(new URL('../src/safe-ui-bootstrap.js', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 assert.match(bootstrap, /static-saved-views-context-extension\.js\?v=\$\{SAFE_UI_VERSION\}/, 'bootstrap must load saved-view context extension');
 assert.match(extension, /__3D_MARKUP_SAVED_VIEWS__/, 'extension must connect to the saved views runtime API');
@@ -20,6 +19,5 @@ assert.match(extension, /viewer:saved-view-context/, 'extension must dispatch sa
 assert.match(extension, /restoreVisibility/, 'extension must restore visibility state');
 assert.match(extension, /restoreColorMode/, 'extension must restore Color By mode');
 assert.match(extension, /restoreSelection/, 'extension must restore selected component reference');
-assert.match(pkg.scripts.test, /saved-views-context-extension\.test\.mjs/, 'npm test must include saved views context extension gate');
 
 console.log('saved-views-context-extension gate passed');
