@@ -50,6 +50,7 @@ export function getGraphicProtocolModules() {
       import('./rvm-preview.js')
     ]).then(([svgAdapter, rvmPreview]) => ({
       renderGraphicIrToSvg: svgAdapter.renderGraphicIrToSvg,
+      createRvmPreviewScene: rvmPreview.createRvmPreviewScene,
       createGraphicProtocolPreviewScene: rvmPreview.createGraphicProtocolPreviewScene
     }));
   }

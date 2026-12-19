@@ -109,13 +109,18 @@ export async function renderActiveGraphicSvg(requestedView, options = {}) {
 
 export async function exportActiveGlbBuffer(options = {}) {
   const artifact = managedStageUiState.artifact;
-  if (!artifact || (!artifact.previewScene && !artifact.protocolThreeScene)) {
+  if (!artifact?.previewScene) {
     throw new Error('Load and convert a model before exporting GLB.');
   }
   const { DEFAULT_GLB_SCENE_SCALE, exportDefaultThreeSceneToGlbBuffer } = await getGlbExporterModules();
-  const targetScene = (managedStageUiState.protocol3dActive && artifact.protocolThreeScene)
-    ? artifact.protocolThreeScene
-    : (artifact.previewScene || artifact.protocolThreeScene);
+  // The viewer hides, moves and turns labels with the camera, so the file is built from a scene it never touched.
+  const { createRvmPreviewScene, createGraphicProtocolPreviewScene } = await getGraphicProtocolModules();
+  const showsProtocol = managedStageUiState.protocol3dActive && artifact.protocolThreeScene;
+  const shownScene = showsProtocol ? artifact.protocolThreeScene : artifact.previewScene;
+  const targetScene = showsProtocol
+    ? createGraphicProtocolPreviewScene(artifact.graphicProtocol.items, { sceneName: shownScene.name })
+    : createRvmPreviewScene(artifact.exportModel, { recenter: false, sceneName: shownScene.name });
+  targetScene.userData = { ...shownScene.userData };
   const sceneScale = options.sceneScale ?? DEFAULT_GLB_SCENE_SCALE;
   const buffer = await exportDefaultThreeSceneToGlbBuffer(targetScene, { sceneScale });
   const filename = `${artifact.basename || 'model'}.glb`;

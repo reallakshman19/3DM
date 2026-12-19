@@ -218,6 +218,25 @@ if (chromium) {
     (scaleNode.scale || [column(0), column(1), column(2)]).forEach((value) => assert.ok(Math.abs(value - 0.001) < 1e-12));
     if (scaleNode.matrix) assert.ok(Math.abs(scaleNode.matrix[9] - 0.001) < 1e-12, 'source +Z must point along glTF +Y');
 
+    // Labels follow the camera on screen; the file must not depend on it, nor lose the labels the viewer hides.
+    const glbWhileLabelsMove = await page.evaluate(async () => {
+      const api = window.__3D_MARKUP_MANAGED_STAGE_JSON_UI__;
+      // Label images are encoded in parallel and land in any order, so compare the size and the node tree.
+      const contents = async () => {
+        const { buffer, byteLength } = await api.exportActiveGlb();
+        const json = new Uint8Array(buffer, 20, new DataView(buffer).getUint32(12, true));
+        const { nodes, meshes, images = [] } = JSON.parse(new TextDecoder().decode(json));
+        return JSON.stringify({ byteLength, nodes, meshes, images: images.length });
+      };
+      const before = await contents();
+      const scene = api.getActiveArtifact().previewScene;
+      let hidden = 0;
+      scene.traverse((object) => { if (/^NODE_LABEL_/.test(object.name)) { object.visible = false; object.position.x += 500; hidden += 1; } });
+      return { hidden, same: before === await contents() };
+    });
+    assert.ok(glbWhileLabelsMove.hidden > 0);
+    assert.equal(glbWhileLabelsMove.same, true, 'GLB must not depend on the viewer camera');
+
     // Load BM_CII StagedJSON and verify GLB download works too (and overrides from previous model cleared)
     await page.click('#loadSampleBtn');
     await page.waitForFunction(() => window.__3D_MARKUP_MANAGED_STAGE_JSON_UI__?.getActiveSourceKind?.() === 'stagedJson' && !document.getElementById('downloadGlbBtn')?.disabled, null, { timeout: 25000 });
