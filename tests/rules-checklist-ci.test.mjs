@@ -33,7 +33,8 @@ for (const [name, source] of [['safe-ui-bootstrap.js', safeBootstrap], ['static-
 assert.ok(diagnostics.includes("STALE_SHELL_VERSION = 'perf-static-drawer-bundle-20260620'"));
 assertBefore(safeBootstrap, 'const SAFE_UI_VERSION', 'scheduleCoreShell()', 'safe-ui-bootstrap constants must be declared before module-init calls');
 assertBefore(appLoader, 'const APP_LOADER_VERSION', 'scheduleAfterFirstPaint(startViewerApp)', 'app-loader constants must be declared before module-init calls');
-for (const required of ['/_site/', '/node_modules/', 'package-lock.json', '/coverage/']) assert.ok(gitignore.includes(required));
+for (const required of ['/_site/', '/node_modules/', '/coverage/']) assert.ok(gitignore.includes(required));
+assert.ok(!gitignore.includes('package-lock.json'), 'npm ci needs package-lock.json in the repository');
 assert.ok(diagnostics.includes('function shouldShowJankWarning(sample, longTasks)'));
 assert.ok(diagnostics.includes("sample.visibilityState === 'visible'"));
 assert.ok(diagnostics.includes('sample.hadFocus === true'));
