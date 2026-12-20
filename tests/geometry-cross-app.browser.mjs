@@ -7,6 +7,7 @@ import http from 'node:http';
 import {chromium} from 'playwright';
 import {geometryDocument} from '../src/geometry-rvm-compiler.js';
 import {scanRvmPrimitivePayloads} from '../src/rvm-primitive-payload-decoder.js';
+import {bindWrittenGeometry} from '../src/geometry-written-identity.js';
 const converter=path.resolve('.'),editor=path.resolve(process.env.GEOMETRY_EDITOR_ROOT||'../GLB-PCF-2.5-Editor-work'),out=path.resolve('artifacts/geometry-browser/cross-app');await fs.mkdir(out,{recursive:true});
 const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.css':'text/css','.uxml':'application/xml'};
 const server=http.createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost'),[prefix,...parts]=decodeURIComponent(url.pathname).split('/').slice(1),root=prefix==='editor'?editor:prefix==='converter'?converter:null;if(!root)throw Error('root');const file=path.resolve(root,...parts);if(!file.startsWith(root+path.sep))throw Error('path');res.setHeader('Content-Type',mime[path.extname(file)]||'application/octet-stream');res.end(await fs.readFile(file));}catch{res.statusCode=404;res.end('Not found');}});
@@ -43,9 +44,12 @@ async function run([name,file,eligible,total],viewport,authored=false,variant=0)
  if(authored&&variant)await R.locator('[name=roles][value=reference]').check();else await R.locator('[name=roles][value=reference]').uncheck();
  const count=eligible+(authored?2:0);await L(R,'convert').click();await wait(R,count+' written');
  const audit=JSON.parse(await L(R,'ledger').textContent());assert.equal(audit.counts.written||0,count);
+ assert.equal(audit.sourceCoverage.sourceOccurrences,doc.components.length);
+ assert.deepEqual(audit.sourceCoverage.rows.map(r=>[r.sourceIndex,r.uid]),doc.components.map((c,i)=>[i,c.id]));
+ assert.equal(audit.sourceCoverage.rows.reduce((sum,r)=>sum+r.writtenBodies,0),count);
  const written=audit.ledger.filter(x=>x.status==='written'),expected=doc.components.flatMap(c=>(c.derived?.geometryExchange?.bodies||[]).map(b=>[c.id,b.id,b.geometryRef].join('/'))).sort();
  assert.deepEqual(written.map(x=>[x.uid,x.bodyId,x.geometryRef].join('/')).sort(),expected);
- let bytes=0;if(count){const raw=await download(R,'rvm',path.join(out,tag+'.rvm')),att=await download(R,'att',path.join(out,tag+'.att'));bytes=raw.length;assert.equal(scanRvmPrimitivePayloads(raw).length,count);for(const x of written){assert.ok(att.toString().includes(x.geometryRef));assert.ok(att.toString().includes(x.reviewName));}}
+ let bytes=0;if(count){const raw=await download(R,'rvm',path.join(out,tag+'.rvm')),att=await download(R,'att',path.join(out,tag+'.att'));bytes=raw.length;const decoded=scanRvmPrimitivePayloads(raw);assert.equal(decoded.length,count);assert.deepEqual(bindWrittenGeometry(raw,decoded,audit.ledger).map(p=>[p.owner.uid,p.owner.bodyId,p.owner.geometryRef].join('/')).sort(),expected);for(const x of written){assert.ok(att.toString().includes(x.geometryRef));assert.ok(att.toString().includes(x.reviewName));}}
  else assert.ok(await L(R,'rvm').isDisabled());
  for(const page of [E,R])assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  if(authored||name==='WT01_C2'||name==='editor-olet-drain-sp02'){await E.screenshot({path:path.join(out,tag+'-editor.png'),fullPage:true});await R.screenshot({path:path.join(out,tag+'-rvm.png'),fullPage:true});}

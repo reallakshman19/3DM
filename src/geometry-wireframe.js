@@ -17,16 +17,23 @@ function localEdges(p){
 export function decodedSegments(decoded){
  return decoded.flatMap(p=>localEdges(p).map(line=>line.map(v=>world(p.matrix,v))));
 }
-export function makeWireframe(canvas){
- let segments=[],center=[0,0,0],span=1,yaw=.65,pitch=.5,zoom=1,drag=null;
+const same=(a,b)=>a&&b&&a.uid===b.uid&&a.bodyId===b.bodyId&&a.geometryRef===b.geometryRef;
+function distance(p,a,b){const d=[b[0]-a[0],b[1]-a[1]],l=d[0]**2+d[1]**2,t=l?Math.max(0,Math.min(1,((p[0]-a[0])*d[0]+(p[1]-a[1])*d[1])/l)):0;return Math.hypot(p[0]-a[0]-t*d[0],p[1]-a[1]-t*d[1]);}
+export function hitWrittenBodies(groups,point,project,tolerancePx){
+ if(!(Number.isFinite(tolerancePx)&&tolerancePx>0))throw Error('Positive pick tolerance in screen pixels required');
+ return groups.filter(g=>g.owner).map(g=>({owner:g.owner,distance:g.lines.reduce((d,line)=>Math.min(d,distance(point,project(line[0]),project(line[1]))),Infinity)})).filter(x=>x.distance<=tolerancePx).sort((a,b)=>a.distance-b.distance);
+}
+export function makeWireframe(canvas,{onPick=()=>{},getPickTolerance=()=>null}={}){
+ let groups=[],segments=[],center=[0,0,0],span=1,yaw=.65,pitch=.5,zoom=1,drag=null,selected=null;
+ const projector=()=>{const w=canvas.clientWidth,h=canvas.clientHeight,scale=.83*Math.min(w,h)*zoom/span;return v=>{const [x,y,z]=v.map((n,i)=>n-center[i]),xr=x*Math.cos(yaw)-y*Math.sin(yaw),yr=x*Math.sin(yaw)+y*Math.cos(yaw);return [w/2+xr*scale,h/2-(z*Math.cos(pitch)-yr*Math.sin(pitch))*scale];};};
  const draw=()=>{
   const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;canvas.width=w*devicePixelRatio;canvas.height=h*devicePixelRatio;
   const ctx=canvas.getContext('2d');ctx.scale(devicePixelRatio,devicePixelRatio);ctx.fillStyle='#0c1319';ctx.fillRect(0,0,w,h);ctx.strokeStyle='#63c6c0';ctx.lineWidth=.75;
-  const scale=.83*Math.min(w,h)*zoom/span,project=v=>{const [x,y,z]=v.map((n,i)=>n-center[i]),xr=x*Math.cos(yaw)-y*Math.sin(yaw),yr=x*Math.sin(yaw)+y*Math.cos(yaw);return [w/2+xr*scale,h/2-(z*Math.cos(pitch)-yr*Math.sin(pitch))*scale];};
-  ctx.beginPath();for(const line of segments){const a=project(line[0]),b=project(line[1]);ctx.moveTo(...a);ctx.lineTo(...b);}ctx.stroke();
+  const project=projector(),stroke=lines=>{ctx.beginPath();for(const line of lines){const a=project(line[0]),b=project(line[1]);ctx.moveTo(...a);ctx.lineTo(...b);}ctx.stroke();};
+  stroke(segments);const highlighted=groups.filter(g=>same(g.owner,selected));if(highlighted.length){ctx.strokeStyle='#ffca75';ctx.lineWidth=2;stroke(highlighted.flatMap(g=>g.lines));}
  };
- canvas.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);});
- canvas.addEventListener('pointermove',e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.01;pitch+=(e.clientY-drag[1])*.01;drag=[e.clientX,e.clientY];draw();});
- canvas.addEventListener('pointerup',()=>drag=null);canvas.addEventListener('pointercancel',()=>drag=null);new ResizeObserver(draw).observe(canvas);
- return {set(decoded){segments=decodedSegments(decoded);const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];for(const line of segments)for(const v of line)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],v[k]);hi[k]=Math.max(hi[k],v[k]);}center=segments.length?lo.map((v,k)=>(v+hi[k])/2):[0,0,0];span=segments.length?Math.max(1,...hi.map((v,k)=>v-lo[k])):1;draw();},zoom(v){zoom=v;draw();},reset(){yaw=.65;pitch=.5;zoom=1;draw();}};
+ canvas.addEventListener('pointerdown',e=>{drag={start:[e.clientX,e.clientY],last:[e.clientX,e.clientY],moved:false};canvas.setPointerCapture(e.pointerId);});
+ canvas.addEventListener('pointermove',e=>{if(!drag)return;if(Math.hypot(e.clientX-drag.start[0],e.clientY-drag.start[1])>3)drag.moved=true;if(!drag.moved)return;yaw+=(e.clientX-drag.last[0])*.01;pitch+=(e.clientY-drag.last[1])*.01;drag.last=[e.clientX,e.clientY];draw();});
+ canvas.addEventListener('pointerup',e=>{if(drag&&!drag.moved&&groups.length){const rect=canvas.getBoundingClientRect();try{onPick(hitWrittenBodies(groups,[e.clientX-rect.left,e.clientY-rect.top],projector(),getPickTolerance()));}catch(error){onPick([],error.message);}}drag=null;});canvas.addEventListener('pointercancel',()=>drag=null);new ResizeObserver(draw).observe(canvas);
+ return {set(decoded){groups=decoded.map(p=>({owner:p.owner,lines:decodedSegments([p])}));segments=groups.flatMap(g=>g.lines);selected=null;const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];for(const line of segments)for(const v of line)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],v[k]);hi[k]=Math.max(hi[k],v[k]);}center=segments.length?lo.map((v,k)=>(v+hi[k])/2):[0,0,0];span=segments.length?Math.max(1,...hi.map((v,k)=>v-lo[k])):1;draw();},select(owner){selected=owner;draw();},zoom(v){zoom=v;draw();},reset(){yaw=.65;pitch=.5;zoom=1;draw();}};
 }

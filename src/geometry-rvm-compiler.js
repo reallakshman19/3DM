@@ -1,6 +1,7 @@
 // Category-independent compiler for authoritative geometry. The legacy pipeline is
 // deliberately separate; missing resolved geometry never becomes a guessed cylinder.
-import {collectGeometry,hashText,SCHEMA,FRAME} from '../vendor/geometry-contract/geometry-contract.mjs';
+import {hashText,SCHEMA,FRAME} from '../vendor/geometry-contract/geometry-contract.mjs';
+import {analyzeSourceGeometry,summarizeSourceCoverage} from './geometry-source-coverage.js';
 import {parseNativeUxmlXml} from './uxml-native-xml.js';
 import {normalizeRvmMaterialId} from './rvm-material-layer-contract.js';
 import {facetPayload} from './rvm-facet-group.js';
@@ -55,7 +56,7 @@ export function placementRoundoffMm(primitive){
  return Math.hypot(...[0,1,2].map(i=>Math.abs(d[i+9])+magnitude.reduce((sum,v,j)=>sum+Math.abs(d[3*j+i])*v,0)));
 }
 export function buildGeometryRvmModel(doc,options){
- const opts=optionsFrom(options),{bodies,issues}=collectGeometry(doc),ledger=[...issues],children=[],meshCache=new WeakMap();
+ const opts=optionsFrom(options),{bodies,issues,occurrences}=analyzeSourceGeometry(doc),ledger=[...issues],children=[],meshCache=new WeakMap();
  for(const entry of bodies){
   const {uid,body,classification,attributes}=entry,name=nameFor(uid,body.id);
   if(!opts.roles.includes(body.role)){ledger.push({uid,bodyId:body.id,status:'excluded-role'});continue;}
@@ -73,7 +74,7 @@ export function buildGeometryRvmModel(doc,options){
  }
  const counts={};for(const row of ledger)counts[row.status]=(counts[row.status]||0)+1;
  const root={name:'GEOMETRY',reviewName:'GEOMETRY',material:opts.materialId,layer:'GEOMETRY',primitives:[],children,attributes:{GEOMETRY_SCHEMA:SCHEMA,FRAME,REBASE_MM:opts.originMm.join(','),PROFILE:opts.profile}};
- const audit={schema:'geometry-rvm-audit/1',options:opts,counts,bodyCount:bodies.length,complete:!ledger.some(r=>!['written','excluded-role'].includes(r.status)),ledger};
+ const audit={schema:'geometry-rvm-audit/1',options:opts,counts,bodyCount:bodies.length,complete:!ledger.some(r=>!['written','excluded-role'].includes(r.status)),sourceCoverage:summarizeSourceCoverage(occurrences,bodies,ledger),ledger};
  return {root,audit};
 }
 export function compileGeometryRvm(doc,options){
