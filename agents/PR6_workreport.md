@@ -118,3 +118,11 @@ journeys, 12 actual-source hollow Boolean and 12 role controls passed.
 Prior defaults unchanged; 3DM workflow pins exact updated PR96 head befb8b19c14fa5be600515210ca822118a9c33cf.
 Targeted geometry tests plus new regression pass; exact-head CI checked separately.
 No new external service, no merge/deploy; fresh IR delta is separate.
+
+Exact-head CI 37f743d: 262/262 suites and static build passed; the advisory
+cross-app browser log stopped on the obsolete BM1 expected count (0) despite
+actual publication of 11 source-authoritative pipes. Correct the fixture oracle
+to 11, consistent with the actual preserved original and 20/20 local source
+browser journeys. No production code or solver defaults changed in this
+follow-up. Editor exact rebuilt-workbench browser file checks: 106/106 published
+body/typed-anchor matches, 10/10 desktop/mobile downloads.
