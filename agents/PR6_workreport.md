@@ -55,3 +55,28 @@ Owner authorized completion of prototype in existing draft PRs. Preserve static 
 - GEO-25: both actual workbench and cross-app browser tests extended, including source ordinal and binary name checks across real original models, scoped UXML export, reset/undo/redo, selection, mobile. Final exact-head CI and real browser receipts pending. No IR commissioned, merge or publication.
 
 - Candidate 83ea4d1: exact 260/260 tests and static build; 18/18 cross-app Chromium journeys with zero page errors. Actual workbench 25 assertions passed (including binary selection/edit/undo/redo and explicit Boolean input identity); next physical-only output expectation timed out after the earlier GLB import deliberately enabled reference export. The independently dimensioned union returns 1,600,000 mm³. Correct the test to explicitly exercise both physical+reference export (3 bodies) and physical-only export (1) before validating history. Keep the user-configured role behavior unchanged. Retain first browser ZIP and failing log. Pin newer editor 0f6c8c9 provenance correction. Actual local independent binary matrix and mesh vertex placement comparison passed 61 bodies across 11 positive exchanges, including 42 original bodies and 307,872 vertices; max world vertex deviation 0.000385 mm. 10 originals, 139 occurrences, 97 unresolved, four source-positive originals. 
+
+## 2026-12-20 — GEO-IR-01 corrective development (owner-authorized)
+Owner approval: corrective code and Basic Coding Hygiene; draft retained, no merge/deploy.
+Preserve the sealed independent review separately. Reproduce source-authority and
+exchange defects, correct targeted modules, replay actual originals and adversarial
+falsifiers; distinguish developer verification from independent acceptance.
+
+Corrective modules: deterministic reversible ATT key aliases (END/NEW grammar,
+normalization collisions, separator/newline values); physical indexed-shell
+orientation correction only for isolated negative exteriors with audit receipt;
+distinguish no eligible geometry / not written / excluded role; local pinned
+Manifold 3.3.2 standalone Apache-2.0 WASM runtime and explicitly selected hybrid
+worker fallback (existing JavaScript selection unchanged).
+Developer replay: all five positive original RVM+ATT files parsed by the
+independent cdyk executable, 53/53 native group/source/body/hash identities
+matched; binary source vertices max position deviation 0.0011461 mm, no
+collapsed facets. Inverted witness native signed volume +480000.0684 mm^3.
+Hybrid 24/24 analytic cases, including three former JS failures; edge/point
+contact returns separate components, not a welded solid. Max volume discrepancy
+0.000824 mm^3. Actual Chromium six hybrid operations, 6 undo checks, local
+WASM HTTP 200 for both desktop and mobile; 10/10 actual WT01 cancel/reopen
+journeys. Seven targeted test suites passed. 30 timing pairs on five originals
+(not independently available 372-body GLB). No industrial viewer or extra
+native reference qualification claimed; full exact-head CI/fresh IR pending.
+No merge/deploy. Existing JS Boolean selection unchanged.

@@ -19,9 +19,9 @@ export function analyzeSourceGeometry(doc){
  const a=collectGeometry({...doc,components:safe});return {bodies:a.bodies,issues:[...issues,...a.issues],occurrences};
 }
 export function summarizeSourceCoverage(occurrences,bodies,ledger){
- const eligible=countBy(bodies,b=>b.uid),written=countBy(ledger.filter(r=>r.status==='written'),r=>r.uid),messages=new Map(),indexed=new Map();
+ const excluded=countBy(ledger.filter(r=>r.status==='excluded-role'),r=>r.uid),eligible=countBy(bodies,b=>b.uid),written=countBy(ledger.filter(r=>r.status==='written'),r=>r.uid),messages=new Map(),indexed=new Map();
  for(const r of ledger){if(r.status==='written'||r.status==='excluded-role')continue;const by=r.sourceIndex==null?messages:indexed,key=r.sourceIndex??r.uid;let list=by.get(key);if(!list)by.set(key,list=[]);list.push({status:r.status,bodyId:r.bodyId,message:r.message||r.status});}
  const rows=occurrences.map(o=>{const issues=[...(indexed.get(o.sourceIndex)||[]),...(messages.get(o.uid)||[])],e=indexed.get(o.sourceIndex)?.some(x=>x.status==='invalid-owner')?0:eligible.get(o.uid)||0,w=e?written.get(o.uid)||0:0;
-  return {...o,eligibleBodies:e,writtenBodies:w,status:!w?(e?'not-written':'unresolved'):issues.length||w<e?'partial':'written',issues};});
- return {sourceOccurrences:rows.length,eligibleOccurrences:rows.filter(r=>r.eligibleBodies).length,writtenOccurrences:rows.filter(r=>r.writtenBodies).length,unresolvedOccurrences:rows.filter(r=>!r.eligibleBodies).length,rows};
+  const x=e?excluded.get(o.uid)||0:0;return {...o,eligibleBodies:e,writtenBodies:w,excludedBodies:x,status:!w?(e?(x===e&&!issues.length?'excluded-role':'not-written'):'unresolved'):issues.length||w+x<e?'partial':'written',issues};});
+ return {sourceOccurrences:rows.length,eligibleOccurrences:rows.filter(r=>r.eligibleBodies).length,writtenOccurrences:rows.filter(r=>r.writtenBodies).length,unresolvedOccurrences:rows.filter(r=>r.status==='unresolved').length,notWrittenOccurrences:rows.filter(r=>r.status==='not-written').length,excludedOccurrences:rows.filter(r=>r.status==='excluded-role').length,partialOccurrences:rows.filter(r=>r.status==='partial').length,rows};
 }
