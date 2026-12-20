@@ -73,7 +73,7 @@ export function placementRoundoffMm(primitive){
  return Math.hypot(...[0,1,2].map(i=>Math.abs(d[i+9])+magnitude.reduce((sum,v,j)=>sum+Math.abs(d[3*j+i])*v,0)));
 }
 export function buildGeometryRvmModel(doc,options){
- const opts=optionsFrom(options),{bodies,issues,occurrences}=analyzeSourceGeometry(doc),ledger=[...issues],children=[],meshCache=new WeakMap();
+ const opts=optionsFrom(options),{bodies,issues,occurrences}=analyzeSourceGeometry(doc),ledger=[...issues],children=[],meshCache=new WeakMap(),authority=new Map(occurrences.map(o=>[o.uid,o.sourceAuthority]));
  for(const entry of bodies){
   const {uid,body,classification,attributes}=entry,name=nameFor(uid,body.id);
   if(!opts.roles.includes(body.role)){ledger.push({uid,bodyId:body.id,status:'excluded-role'});continue;}
@@ -86,7 +86,7 @@ export function buildGeometryRvmModel(doc,options){
    const primitive=primitiveFor(entry,opts,name,meshCache,ledger);
    if(opts.placementToleranceMm!=null){const bound=placementRoundoffMm(primitive);if(bound>opts.placementToleranceMm)ledger.push({uid,bodyId:body.id,status:'source-warning',message:'Float32 placement roundoff bound exceeds configured tolerance; consider export rebase; body retained',placementRoundoffBoundMm:bound,toleranceMm:opts.placementToleranceMm});}
    children.push({name,reviewName:name,material:opts.materialId,layer:'GEOMETRY',primitives:[primitive],children:[],attributes:{
-    ...scalarAttributes(attributes),SOURCE_UID:uid,BODY_ID:body.id,CLASSIFICATION:classification||'',BODY_ROLE:body.role,GEOMETRY_REF:body.geometryRef,GEOMETRY_PROVENANCE:body.provenance,...(primitive.windingReversedShells?{RVM_WINDING_REVERSED:primitive.windingReversedShells}:{})}});
+    ...scalarAttributes(attributes),SOURCE_UID:uid,BODY_ID:body.id,CLASSIFICATION:classification||'',BODY_ROLE:body.role,GEOMETRY_REF:body.geometryRef,GEOMETRY_PROVENANCE:body.provenance,SOURCE_GEOMETRY_AUTHORITY:authority.get(uid),...(primitive.windingReversedShells?{RVM_WINDING_REVERSED:primitive.windingReversedShells}:{})}});
    ledger.push({uid,bodyId:body.id,status:'written',geometryRef:body.geometryRef,reviewName:name,kind:primitive.kind,...(primitive.facetPrecision?{facetPrecision:primitive.facetPrecision}:{}),...(primitive.windingReversedShells?{reversedShells:primitive.windingReversedShells}:{})});
   }catch(error){ledger.push({uid,bodyId:body.id,status:'unresolved',message:error.message});}
  }
