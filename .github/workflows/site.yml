@@ -30,7 +30,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: reallakshman19/GLB-PCF-2.5-Editor
-          ref: 2b91c7d749532bcf20774f54d3498c4ab9470b69
+          ref: 75370e97d1b29e2838252e3d7b3e2d0e05519ee3
           path: geometry-editor-candidate
           persist-credentials: false
       - name: Advisory geometry-first actual Chromium journeys
@@ -40,6 +40,11 @@ jobs:
           npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.59.1
           npx playwright install chromium --with-deps
           node tests/geometry-workbench.browser.mjs
+      - name: Prepare exact editor static assembly worker
+        if: always() && github.event_name == 'pull_request'
+        continue-on-error: true
+        working-directory: geometry-editor-candidate
+        run: npm run build:geometry-assembly-worker
       - name: Advisory cross-application native UXML Chromium journeys
         if: always() && github.event_name == 'pull_request'
         continue-on-error: true

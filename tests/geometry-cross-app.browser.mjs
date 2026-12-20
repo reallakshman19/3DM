@@ -15,7 +15,7 @@ const base='http://127.0.0.1:'+server.address().port,browser=await chromium.laun
 const ctx=await browser.newContext({viewport:{width:1440,height:900},acceptDownloads:true}),E=await ctx.newPage(),R=await ctx.newPage(),errors=[],rows=[];
 for(const page of [E,R])page.on('pageerror',e=>errors.push(e.message));
 const L=(page,id)=>page.locator('#'+id);
-const wait=(page,msg)=>page.waitForFunction(msg=>document.querySelector('#status').textContent.includes(msg),msg,{timeout:180000});
+const wait=async(page,msg)=>{try{await page.waitForFunction(msg=>document.querySelector('#status').textContent.includes(msg),msg,{timeout:60000});}catch(e){console.error('BROWSER WAIT FAILURE',msg,await L(page,'status').textContent().catch(()=>''),errors);throw e;}};
 async function download(page,id,file){const pending=page.waitForEvent('download',{timeout:180000});await L(page,id).click();const d=await pending;await d.saveAs(file);return fs.readFile(file);}
 const fixtures=[['WT01_C2',path.join(converter,'samples/WT01_C2.uxml'),22,36],...[
  ['editor-l-elbow-sp01',3,3],['editor-olet-drain-sp02',3,3],['glb-pcf-pcf-scene',0,15],['glb-pcf-route-z',0,9],['lfea-bm1-drawing',0,27]
@@ -63,4 +63,4 @@ try{
  const b=await download(R,'rvm',path.join(out,'material-boolean.rvm'));assert.equal(scanRvmPrimitivePayloads(b).length,1);rows.push({name:'Boolean controls and reference exclusions',written:1,bytes:b.length});
  await R.screenshot({path:path.join(out,'material-boolean.png'),fullPage:true});
  assert.deepEqual(errors,[]);
-}finally{await fs.writeFile(path.join(out,'cross-app-results.json'),JSON.stringify({rows,errors},null,2));await browser.close();server.close();}
+}catch(e){await E.screenshot({path:path.join(out,'editor-failure.png'),fullPage:true}).catch(()=>{});await R.screenshot({path:path.join(out,'rvm-failure.png'),fullPage:true}).catch(()=>{});console.error('CROSS APP FAILURE',e.message);throw e;}finally{await fs.writeFile(path.join(out,'cross-app-results.json'),JSON.stringify({rows,errors},null,2));await browser.close();server.close();}

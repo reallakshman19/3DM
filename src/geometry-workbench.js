@@ -7,8 +7,8 @@ let doc={components:[]},pending=null,result=null,sourceName='geometry';
 const hints={box:'{"lengths":[100,80,60]}',cylinder:'{"radius":50,"length":100}',sphere:'{"diameter":100}',snout:'{"radiusBottom":50,"radiusTop":25,"height":80,"offsetX":0,"offsetY":0}',pyramid:'{"bottom":[100,80],"top":[50,40],"offset":[0,0],"height":60}',mesh:'{"positionsMm":[0,0,0,100,0,0,0,100,0],"indices":[0,1,2],"topology":"surface"}',extrusion:'{"outer":[[0,0],[100,0],[100,100],[0,100]],"holes":[[[25,25],[75,25],[75,75],[25,75]]],"heightMm":60}',sweep:'{"outer":[[0,0],[100,0],[100,50],[0,50]],"sections":[{"originMm":[0,0,0],"basis":{"x":[1,0,0],"y":[0,1,0],"z":[0,0,1]}},{"originMm":[30,40,100],"basis":{"x":[1,0,0],"y":[0,1,0],"z":[0,0,1]}}]}',elbow:'{"bendRadius":100,"tubeRadius":25,"sweepAngleRad":1.5707963267948966}'};
 const prefs=['profile','origin','material','radial','longitudinal','previewLimit','glbScale','glbRole','glbScene','booleanTolerance','booleanWork','operandPolicy','booleanRole'];
 const configKey='geometry-workbench.settings.v2';
-try{const saved=JSON.parse(localStorage.getItem(configKey)||'null');if(saved){for(const id of prefs)if(saved.values?.[id]!==undefined)$(id).value=saved.values[id];for(const el of document.querySelectorAll('[name=roles]'))el.checked=saved.roles?.includes(el.value)??el.checked;}}catch{}
-function savePrefs(){try{localStorage.setItem(configKey,JSON.stringify({values:Object.fromEntries(prefs.map(id=>[id,$(id).value])),roles:roles()}));}catch{status('Settings persistence unavailable');}}
+try{const saved=JSON.parse(localStorage.getItem(configKey)||'null');if(saved){$('validateMaterial').checked=saved.validateMaterial===true;for(const id of prefs)if(saved.values?.[id]!==undefined)$(id).value=saved.values[id];for(const el of document.querySelectorAll('[name=roles]'))el.checked=saved.roles?.includes(el.value)??el.checked;}}catch{}
+function savePrefs(){try{localStorage.setItem(configKey,JSON.stringify({values:Object.fromEntries(prefs.map(id=>[id,$(id).value])),roles:roles(),validateMaterial:$('validateMaterial').checked}));}catch{status('Settings persistence unavailable');}}
 const roles=()=>[...document.querySelectorAll('[name=roles]:checked')].map(x=>x.value);
 const tessellation=()=>({radialSegments:$('radial').valueAsNumber,longitudinalSegments:$('longitudinal').valueAsNumber});
 const setHint=()=>{$('parameters').placeholder=hints[$('kind').value];$('parameterHint').textContent='Format: '+hints[$('kind').value];};
@@ -64,7 +64,7 @@ $('convert').onclick=()=>{
  if(pending)return;
  try{
   if(!$('material').value.trim())throw Error('Select material ID');
-  const options={profile:$('profile').value,originMm:vec('origin'),roles:roles(),materialId:$('material').valueAsNumber,tessellation:tessellation(),previewLimit:$('previewLimit').valueAsNumber};
+  const options={profile:$('profile').value,originMm:vec('origin'),roles:roles(),materialId:$('material').valueAsNumber,tessellation:tessellation(),previewLimit:$('previewLimit').valueAsNumber,...($('validateMaterial').checked?{materialValidation:materialConfig()}:{})};
   resetResult();begin('Compiling geometry…',data=>{result=data;view.set(data.decoded);$('audit').disabled=false;$('rvm').disabled=$('att').disabled=!data.rvm;
    $('ledger').textContent=JSON.stringify(data.audit,null,2);$('bounds').textContent=data.previewSummary?JSON.stringify(data.previewSummary):'No geometry written.';status((data.audit.counts.written||0)+' written; '+(data.audit.complete?'complete':'partial — review ledger'));
   }).postMessage({source:doc,options});
@@ -73,6 +73,7 @@ $('convert').onclick=()=>{
 function finish(){pending?.terminate();pending=null;$('cancel').disabled=true;$('convert').disabled=false;}
 $('cancel').onclick=()=>{finish();resetResult();status('Cancelled');};
 for(const id of prefs)$(id).onchange=()=>{finish();resetResult();savePrefs();status('Settings changed; compile again');};
+$('validateMaterial').onchange=()=>{finish();resetResult();savePrefs();status('Material validation setting changed; compile again');};
 for(const el of document.querySelectorAll('[name=roles]'))el.onchange=()=>{finish();resetResult();savePrefs();status('Settings changed; compile again');};
 function save(name,content,type){const a=document.createElement('a'),url=URL.createObjectURL(new Blob([content],{type}));a.href=url;a.download=sourceName+name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 $('rvm').onclick=()=>save('.rvm',result.rvm,'application/octet-stream');

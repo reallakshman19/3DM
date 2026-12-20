@@ -6,6 +6,7 @@ import {normalizeRvmMaterialId} from './rvm-material-layer-contract.js';
 import {facetPayload} from './rvm-facet-group.js';
 import {writeRvm} from './rvm-writer.js';
 import {writeAtt} from './att-writer.js';
+import {inspectMaterialBoundary,operationSettings} from './geometry-material-operations.js';
 import {tessellateAsset,validateTessellation} from './geometry-solid-kernel.js';
 
 export function geometryDocument(text){
@@ -23,6 +24,7 @@ function optionsFrom(options){
  if(!['hybrid','facets-only','analytic-only','all-facets'].includes(options.profile))throw Error('Select export representation profile');
  if(options.materialId==null)throw Error('Explicit material ID required (0 = viewer default)');
  if(options.profile==='all-facets'||options.tessellation)validateTessellation(options.tessellation);
+ if(options.materialValidation)operationSettings(options.materialValidation);
  return {...options,materialId:normalizeRvmMaterialId(options.materialId)};
 }
 function primitiveFor(entry,opts,name,meshCache){
@@ -48,6 +50,10 @@ export function buildGeometryRvmModel(doc,options){
   const {uid,body,classification,attributes}=entry,name=nameFor(uid,body.id);
   if(!opts.roles.includes(body.role)){ledger.push({uid,bodyId:body.id,status:'excluded-role'});continue;}
   try{
+   if(body.role==='physical'&&body.asset.kind==='mesh'){
+    if(opts.materialValidation)inspectMaterialBoundary(body,opts.materialValidation);
+    else if(body.asset.parameters.topology!=='closed')ledger.push({uid,bodyId:body.id,status:'source-warning',message:'Physical mesh has '+body.asset.parameters.topology+' topology; written as a surface, not certified closed material'});
+   }
    const primitive=primitiveFor(entry,opts,name,meshCache);
    children.push({name,reviewName:name,material:opts.materialId,layer:'GEOMETRY',primitives:[primitive],children:[],attributes:{
     ...scalarAttributes(attributes),SOURCE_UID:uid,BODY_ID:body.id,CLASSIFICATION:classification||'',BODY_ROLE:body.role,GEOMETRY_REF:body.geometryRef,GEOMETRY_PROVENANCE:body.provenance}});

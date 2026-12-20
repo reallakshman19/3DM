@@ -41,4 +41,23 @@ assert.throws(()=>computeMaterialBoolean({...a,role:'reference'},a,'union',opts)
 const bad=structuredClone(a);bad.asset.parameters.lengths[0]=9;assert.throws(()=>inspectMaterialBoundary(bad,config),/hash mismatch/);
 // General: no mutation and empty result is not a fabricated primitive.
 const snapshot=JSON.stringify(a);const empty=computeMaterialBoolean(a,box('b',10,10,10,[500,0,0]),'intersection',opts);assert.equal(empty.body,null);assert.equal(JSON.stringify(a),snapshot);
-console.log(JSON.stringify({critical:6,general:2,cases:rows,result:'PASS'}));
+const curved=[],r=15,L=80,V=Math.PI*r*r*L,d=10,cylinder=create('cylinder','cylinder',{radius:r,length:L});
+function curvedCases(name,left,right,Va,Vb,Vi,expectedUnresolved=false){
+ for(const [operation,expected] of Object.entries({union:Va+Vb-Vi,intersection:Vi,difference:Va-Vi})){
+  if(expectedUnresolved&&operation==='difference'){assert.throws(()=>computeMaterialBoolean(left,right,operation,opts),/Intersecting or touching/);curved.push({name,operation,status:'unresolved tangent contact'});continue;}
+  const q=computeMaterialBoolean(left,right,operation,opts);const error=Math.abs(q.volumeMm3-expected)/Math.max(1,expected);assert.ok(error<=.01,name+' '+operation+' '+error);curved.push({name,operation,expected,observed:q.volumeMm3,error});
+ }
+}
+curvedCases('nested curved cavity',box('box',100,100,100,[0,0,0]),cylinder,1e6,V,V);
+curvedCases('parallel curved intersection',cylinder,create('offset','cylinder',{radius:r,length:L},[d,0,0]),V,V,(2*r*r*Math.acos(d/(2*r))-d/2*Math.sqrt(4*r*r-d*d))*L);
+const transverse={x:[0,0,1],y:[0,-1,0],z:[1,0,0]};
+curvedCases('equal orthogonal tangent boundary',cylinder,create('transverse','cylinder',{radius:r,length:L},[0,0,0],transverse),V,V,16*r**3/3,true);
+const small=10,N=20000,step=Math.PI/N;let integral=0;for(let j=0;j<=N;j++){const t=-Math.PI/2+j*step,y=small*Math.sin(t),value=4*Math.sqrt(r*r-y*y)*small**2*Math.cos(t)**2;integral+=(j===0||j===N?1:j%2?4:2)*value;}integral*=step/3;
+curvedCases('unequal orthogonal intersection',cylinder,create('transverse-small','cylinder',{radius:small,length:L},[0,0,0],transverse),V,Math.PI*small**2*L,integral);
+const invalid=combined(a,box('b',100,80,60,[0,0,0]),[20,0,0]);
+const compiledOptions={profile:'hybrid',originMm:[0,0,0],materialId:0,roles:['physical'],materialValidation:config};
+const rejected=compileGeometryRvm({components:[{id:'invalid',derived:{geometryExchange:envelope([invalid])}}]},compiledOptions);
+assert.equal(rejected.rvm,null);assert.equal(rejected.audit.counts.unresolved,1);
+const warned=compileGeometryRvm({components:[{id:'surface',derived:{geometryExchange:envelope([surface])}}]},{...compiledOptions,materialValidation:undefined});
+assert.equal(warned.audit.counts.written,1);assert.equal(warned.audit.counts['source-warning'],1);
+console.log(JSON.stringify({critical:8,general:2,cases:rows,curved,result:'PASS'}));
