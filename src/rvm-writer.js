@@ -193,7 +193,7 @@ function assertPrimitiveMaterial(primitive) {
   }
 }
 
-function localBboxForPrimitive(primitive) {
+export function localBboxForPrimitive(primitive) {
   const kind = String(primitive.kind || '');
   const buildBbox = RVM_WRITER_PRIMITIVE_LOCAL_BBOX_BUILDERS.get(kind);
   if (!buildBbox) {

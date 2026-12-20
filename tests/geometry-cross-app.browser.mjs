@@ -54,6 +54,20 @@ async function run([name,file,eligible,total],viewport,authored=false,variant=0)
 try{
  for(const viewport of [{width:1440,height:900},{width:390,height:844}])for(const fixture of fixtures)await run(fixture,viewport);
  await run(fixtures[3],{width:1440,height:900},true,0);await run(fixtures[4],{width:390,height:844},true,1);
+ // Source-bound explicit dimension trial, not a claim of recovered source data.
+ await E.goto(base+'/editor/geometry-assembly.html');await R.goto(base+'/converter/geometry-workbench.html');
+ await L(E,'source').setInputFiles(fixtures[4][1]);await wait(E,'Loaded '+path.basename(fixtures[4][1]));
+ const src=geometryDocument(await fs.readFile(fixtures[4][1],'utf8')),occ=src.components.find(c=>c.id==='route:L1:seg:s1'),anchor=src.anchors.find(a=>a.id===occ.anchorIds[0]);
+ await E.getByText('Attach explicit geometry to an unresolved source occurrence',{exact:true}).click();
+ await L(E,'sourceOccurrence').selectOption(occ.id);await L(E,'sourceAnchor').selectOption(anchor.id);await L(E,'origin').fill([anchor.point.x,anchor.point.y,anchor.point.z].join(','));
+ await L(E,'sourceEvidence').fill('Development dimension trial; not original source evidence');
+ await L(E,'bodyId').fill('explicit-trial');await L(E,'kind').selectOption('box');await L(E,'parameters').fill('{"lengths":[23,31,47]}');await L(E,'offset').fill('0,0,0');await L(E,'add').click();await wait(E,'Staged explicit-trial');
+ await L(E,'attach').click();await wait(E,'Attached geometry to '+occ.id);await L(E,'publish').click();await wait(E,'1 bodies published');
+ const sourceTrial=path.join(out,'source-attachment-trial.uxml'),trial=geometryDocument((await download(E,'download',sourceTrial)).toString());
+ assert.deepEqual(trial.anchors,src.anchors);assert.deepEqual(trial.components.map(c=>c.id),src.components.map(c=>c.id));assert.equal(trial.components.find(c=>c.id===occ.id).derived.geometryExchange.bodies.length,1);
+ await L(R,'inputFile').setInputFiles(sourceTrial);await wait(R,'Loaded source-attachment-trial');await L(R,'convert').click();await wait(R,'1 written');
+ const trialBytes=await download(R,'rvm',path.join(out,'source-attachment-trial.rvm'));assert.equal(scanRvmPrimitivePayloads(trialBytes).length,1);
+ await E.screenshot({path:path.join(out,'source-attachment-editor.png'),fullPage:true});rows.push({name:'source attachment dimension trial',written:1,originalSourceRecovery:false,sourceIdentity:true});
  // Actual UI Boolean, explicit operand role retention, downloaded binary.
  await R.goto(base+'/converter/geometry-workbench.html');
  async function box(uid,origin){await L(R,'uid').fill(uid);await L(R,'kind').selectOption('box');await L(R,'parameters').fill('{"lengths":[100,100,100]}');await L(R,'placement').fill(origin);await L(R,'addBody').click();await wait(R,'Added '+uid);}

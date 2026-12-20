@@ -4,7 +4,8 @@ import {collectGeometry,hashText,SCHEMA,FRAME} from '../vendor/geometry-contract
 import {parseNativeUxmlXml} from './uxml-native-xml.js';
 import {normalizeRvmMaterialId} from './rvm-material-layer-contract.js';
 import {facetPayload} from './rvm-facet-group.js';
-import {writeRvm} from './rvm-writer.js';
+import {writeRvm,localBboxForPrimitive} from './rvm-writer.js';
+import {buildRvmPrimitiveTransform} from './rvm-axis-basis-policy.js';
 import {writeAtt} from './att-writer.js';
 import {inspectMaterialBoundary,operationSettings} from './geometry-material-operations.js';
 import {tessellateAsset,validateTessellation} from './geometry-solid-kernel.js';
@@ -22,6 +23,7 @@ function optionsFrom(options){
  if(!options||!Array.isArray(options.originMm)||options.originMm.length!==3||options.originMm.some(v=>typeof v!=='number'||!Number.isFinite(v)))throw Error('Explicit export origin in mm required');
  if(!Array.isArray(options.roles)||!options.roles.length||options.roles.some(r=>!['physical','reference','annotation'].includes(r)))throw Error('Select body roles');
  if(!['hybrid','facets-only','analytic-only','all-facets'].includes(options.profile))throw Error('Select export representation profile');
+ if(options.placementToleranceMm!=null&&!(Number.isFinite(options.placementToleranceMm)&&options.placementToleranceMm>0))throw Error('Placement precision tolerance must be positive mm');
  if(options.materialId==null)throw Error('Explicit material ID required (0 = viewer default)');
  if(options.profile==='all-facets'||options.tessellation)validateTessellation(options.tessellation);
  if(options.materialValidation)operationSettings(options.materialValidation);
@@ -44,6 +46,14 @@ function primitiveFor(entry,opts,name,meshCache){
  checkFloats(primitive.center.map(x=>x*.001));for(const val of Object.values(asset.parameters))checkFloats(val);
  return primitive;
 }
+// Maximum float32 matrix rounding displacement for any point in the local
+// primitive AABB (including corners). This is a placement bound, not a
+// claim that the tessellation or dimensions are exact.
+export function placementRoundoffMm(primitive){
+ const m=buildRvmPrimitiveTransform(primitive),bbox=localBboxForPrimitive(primitive),d=m.map(x=>(Math.fround(x)-x)*1000);
+ const magnitude=[0,1,2].map(i=>Math.max(Math.abs(bbox[i]),Math.abs(bbox[i+3])));
+ return Math.hypot(...[0,1,2].map(i=>Math.abs(d[i+9])+magnitude.reduce((sum,v,j)=>sum+Math.abs(d[3*j+i])*v,0)));
+}
 export function buildGeometryRvmModel(doc,options){
  const opts=optionsFrom(options),{bodies,issues}=collectGeometry(doc),ledger=[...issues],children=[],meshCache=new WeakMap();
  for(const entry of bodies){
@@ -55,6 +65,7 @@ export function buildGeometryRvmModel(doc,options){
     else if(body.asset.parameters.topology!=='closed')ledger.push({uid,bodyId:body.id,status:'source-warning',message:'Physical mesh has '+body.asset.parameters.topology+' topology; written as a surface, not certified closed material'});
    }
    const primitive=primitiveFor(entry,opts,name,meshCache);
+   if(opts.placementToleranceMm!=null){const bound=placementRoundoffMm(primitive);if(bound>opts.placementToleranceMm)ledger.push({uid,bodyId:body.id,status:'source-warning',message:'Float32 placement roundoff bound exceeds configured tolerance; consider export rebase; body retained',placementRoundoffBoundMm:bound,toleranceMm:opts.placementToleranceMm});}
    children.push({name,reviewName:name,material:opts.materialId,layer:'GEOMETRY',primitives:[primitive],children:[],attributes:{
     ...scalarAttributes(attributes),SOURCE_UID:uid,BODY_ID:body.id,CLASSIFICATION:classification||'',BODY_ROLE:body.role,GEOMETRY_REF:body.geometryRef,GEOMETRY_PROVENANCE:body.provenance}});
    ledger.push({uid,bodyId:body.id,status:'written',geometryRef:body.geometryRef,reviewName:name,kind:primitive.kind});
