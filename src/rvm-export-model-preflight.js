@@ -1,3 +1,4 @@
+import {facetBounds,facetPayload} from './rvm-facet-group.js';
 import { assertRvmPrimitiveKindSupported } from './rvm-primitive-kind-contract.js';
 import { buildRvmPrimitiveTransform } from './rvm-axis-basis-policy.js';
 import { normalizeRvmMaterialId, rvmLayerNameForNode, rvmMaterialIdForNode } from './rvm-material-layer-contract.js';
@@ -121,6 +122,7 @@ function validateDirectionPolicy(primitive, primitiveName, summary) {
 }
 
 function validatePrimitiveDimensions(primitive, primitiveName) {
+  if (primitive.kind === 'facet') { facetBounds(primitive); facetPayload(primitive); return; }
   if (primitive.kind === 'cylinder') {
     positiveNumber(primitive.radius, `RVM primitive ${primitiveName} radius`);
     positiveNumber(primitive.length, `RVM primitive ${primitiveName} length`);

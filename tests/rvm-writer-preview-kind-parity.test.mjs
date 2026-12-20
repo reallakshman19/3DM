@@ -24,6 +24,7 @@ assert.deepEqual(previewKinds, contractKinds, 'createRvmPreviewScene() primitive
 for (const kind of contractKinds) {
   const contract = RVM_PRIMITIVE_KIND_CONTRACT[kind];
   assert.equal(RVM_PRIMITIVE_KIND_CODES[kind], contract.code, `${kind} code map must derive from the contract`);
+  if(contract.variablePayload){assert.equal(kind,'facet');assert.equal(contract.code,11);assert.equal(contract.paramCount,null);continue;}
   assert.equal(typeof contract.paramCount, 'number', `${kind} contract must declare a paramCount`);
   assert.ok(contract.paramCount >= 1, `${kind} contract must declare a positive paramCount`);
   assert.ok(Array.isArray(contract.params), `${kind} contract must document parameter names`);

@@ -1,3 +1,4 @@
+import {decodeFacetPayload} from './rvm-facet-group.js';
 import {
   RVM_PRIMITIVE_KIND_CODES,
   RMSS_OBSERVED_PRIMITIVE_CODES,
@@ -120,15 +121,15 @@ export const RVM_PRIMITIVE_PAYLOAD_LAYOUTS = Object.freeze({
   }),
   11: Object.freeze({
     code: 11,
-    emittedKind: null,
+    emittedKind: 'facet',
     bodyLength: null,
     variableBodyLength: true,
     knownBodyLengths: Object.freeze([708, 1316, 1468, 3748, 4508, 16820, 17124, 18340]),
     payloadWordCount: null,
     payloadFieldsPrefix: 'meshPayload',
-    semanticType: 'rmss-rhbg-mesh-facet-like-blocked',
-    candidateEmissionKind: 'mesh',
-    emissionStatus: 'reference-observed-blocked',
+    semanticType: 'facet-group',
+    candidateEmissionKind: 'facet',
+    emissionStatus: 'emitted',
     observedProfiles: Object.freeze(['RMSS', 'RHBG'])
   })
 });
@@ -157,9 +158,10 @@ export function decodeRvmPrimitivePayload(body) {
   const code = view.getUint32(4, false);
   const matrix = readFloat32Array(view, 8, MATRIX_FLOAT_COUNT);
   const bbox = readFloat32Array(view, 56, BBOX_FLOAT_COUNT);
-  const payload = readFloat32Array(view, COMMON_PRIMITIVE_BODY_BYTES, (arrayBuffer.byteLength - COMMON_PRIMITIVE_BODY_BYTES) / 4);
+  const facets = code===11 ? decodeFacetPayload(view,COMMON_PRIMITIVE_BODY_BYTES) : null;
+  const payload = facets ? [] : readFloat32Array(view, COMMON_PRIMITIVE_BODY_BYTES, (arrayBuffer.byteLength - COMMON_PRIMITIVE_BODY_BYTES) / 4);
   const classification = classifyRvmPrimitivePayload(code, arrayBuffer.byteLength);
-  const semantics = inferRvmPrimitivePayloadSemantics(code, bbox, payload, classification);
+  const semantics = facets ? {semanticType:'rmss-rhbg-mesh-facet-like',semanticConfidence:'decoded-contours',candidateEmissionKind:'facet',bboxConsistentWithPayload:null,payloadSemantics:{polygonCount:facets.length,contourCount:facets.reduce((n,p)=>n+p.length,0),vertexCount:facets.reduce((n,p)=>n+p.reduce((s,c)=>s+c.vertices.length,0),0)}} : inferRvmPrimitivePayloadSemantics(code, bbox, payload, classification);
 
   return {
     schema: 'RvmPrimitivePayloadDecode.v3',
@@ -169,7 +171,8 @@ export function decodeRvmPrimitivePayload(body) {
     matrix,
     bbox,
     payload,
-    payloadWordCount: payload.length,
+    payloadWordCount: (arrayBuffer.byteLength-COMMON_PRIMITIVE_BODY_BYTES)/4,
+    ...(facets?{facets}:{}),
     parameters: parameterObject(classification.layout, payload),
     ...classification,
     ...semantics
@@ -192,7 +195,7 @@ export function classifyRvmPrimitivePayload(code, bodyLength) {
   return {
     layout,
     emittedKind,
-    supportedForEmission: Boolean(emittedKind),
+    supportedForEmission: Boolean(emittedKind) && lengthMatchesKnownLayout,
     rmssObserved,
     rhbgObserved,
     referenceObserved,
@@ -308,14 +311,14 @@ export function inferRvmPrimitivePayloadSemantics(code, bbox = [], payload = [],
     return {
       semanticType: 'rmss-rhbg-mesh-facet-like',
       semanticConfidence: classification.lengthMatchesKnownLayout ? 'recorded-variable-layout' : 'unknown-variable-length',
-      candidateEmissionKind: 'mesh',
+      candidateEmissionKind: 'facet',
       bboxConsistentWithPayload: null,
       payloadSemantics: {
         payloadWordCount: payload.length,
         knownBodyLength: classification.lengthMatchesKnownLayout,
         sampleWords: payload.slice(0, 12)
       },
-      semanticNotes: 'RMSS/RHBG code 11 is recorded as a variable-length mesh/facet-like body. Payload words are retained for profiling only; emission stays blocked until the facet topology is decoded.'
+      semanticNotes: 'RMSS/RHBG code 11 is recorded as a variable-length mesh/facet-like body. Polygon contours and vertex normals are decoded from the variable-length record.'
     };
   }
 
@@ -345,7 +348,7 @@ export function scanRvmPrimitivePayloads(buffer) {
   const view = new DataView(arrayBuffer);
   const primitives = [];
   let offset = 0;
-  let guard = 0;
+
 
   while (offset + 24 <= arrayBuffer.byteLength) {
     const id = readChunkId(view, offset);
@@ -359,8 +362,7 @@ export function scanRvmPrimitivePayloads(buffer) {
       });
     }
     offset = nextOffset;
-    guard += 1;
-    if (guard > 50000 || id === 'END:') break;
+    if (id === 'END:') break;
   }
 
   return primitives;
@@ -401,10 +403,10 @@ function compatibilityStatus({
 function layoutMatchesBodyLength(layout, bodyLength) {
   if (!layout) return false;
   if (Number.isFinite(layout.bodyLength)) return layout.bodyLength === bodyLength;
-  if (Array.isArray(layout.knownBodyLengths)) return layout.knownBodyLengths.includes(bodyLength);
   if (layout.variableBodyLength) {
-    return bodyLength >= COMMON_PRIMITIVE_BODY_BYTES && bodyLength % 4 === 0;
+    return bodyLength >= COMMON_PRIMITIVE_BODY_BYTES + 84 && bodyLength % 4 === 0;
   }
+  if (Array.isArray(layout.knownBodyLengths)) return layout.knownBodyLengths.includes(bodyLength);
   return false;
 }
 

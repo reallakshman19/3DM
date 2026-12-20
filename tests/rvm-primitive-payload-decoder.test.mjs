@@ -102,8 +102,8 @@ const referenceObservedLayouts = [
   { code: 6, bodyLength: 88, expectedStatus: 'reference-observed-layout-blocked', rmss: true, rhbg: false, supported: false, blocked: true },
   { code: 7, bodyLength: 116, expectedStatus: 'emitted-layout-supported', rmss: true, rhbg: true, supported: true, blocked: false },
   { code: 8, bodyLength: 88, expectedStatus: 'emitted-layout-supported', rmss: true, rhbg: true, supported: true, blocked: false },
-  { code: 11, bodyLength: 708, expectedStatus: 'reference-observed-layout-blocked', rmss: true, rhbg: true, supported: false, blocked: true },
-  { code: 11, bodyLength: 18340, expectedStatus: 'reference-observed-layout-blocked', rmss: true, rhbg: true, supported: false, blocked: true }
+  { code: 11, bodyLength: 708, expectedStatus: 'emitted-layout-supported', rmss: true, rhbg: true, supported: true, blocked: false },
+  { code: 11, bodyLength: 18340, expectedStatus: 'emitted-layout-supported', rmss: true, rhbg: true, supported: true, blocked: false }
 ];
 
 for (const layout of referenceObservedLayouts) {
@@ -117,8 +117,8 @@ for (const layout of referenceObservedLayouts) {
   assert.equal(classification.referenceObservedButBlocked, layout.blocked, `code ${layout.code} reference-blocked flag must match contract state`);
 }
 
-const unexpectedCode11Length = classifyRvmPrimitivePayload(11, 900);
-assert.equal(unexpectedCode11Length.compatibilityStatus, 'reference-observed-code-unexpected-length');
+const unexpectedCode11Length = classifyRvmPrimitivePayload(11, 161);
+assert.equal(unexpectedCode11Length.compatibilityStatus, 'emitted-code-unexpected-length');
 assert.equal(unexpectedCode11Length.lengthMatchesKnownLayout, false);
 
 assert.equal(RVM_PRIMITIVE_PAYLOAD_LAYOUTS[4].emittedKind, 'elbow', 'code 4 must now map to the contract-supported elbow kind');
@@ -216,22 +216,21 @@ assertAlmostEqual(snout.payloadSemantics.radiusBottom, 111.85);
 assertAlmostEqual(snout.payloadSemantics.radiusTop, 84.2);
 assertAlmostEqual(snout.payloadSemantics.height, 111.1);
 
-const meshBody = makePrimitiveBody({
-  code: 11,
-  bodyLength: 708,
-  bbox: [-100, -100, -100, 100, 100, 100],
-  payload: Array.from({ length: 157 }, (_, index) => index + 0.25)
-});
-const mesh = decodeRvmPrimitivePayload(meshBody);
-assert.equal(mesh.code, 11);
-assert.equal(mesh.supportedForEmission, false, 'RMSS/RHBG code 11 remains blocked for emission');
-assert.equal(mesh.semanticType, 'rmss-rhbg-mesh-facet-like');
-assert.equal(mesh.candidateEmissionKind, 'mesh');
-assert.equal(mesh.payloadWordCount, 157);
-assert.equal(mesh.parameters.meshPayload0, 0.25);
-assert.equal(mesh.payloadSemantics.payloadWordCount, 157);
-assert.equal(mesh.payloadSemantics.knownBodyLength, true);
-assert.deepEqual(mesh.payloadSemantics.sampleWords.slice(0, 3), [0.25, 1.25, 2.25]);
+// Independently specified one triangular contour, not opaque float samples.
+const meshBody = new ArrayBuffer(164), facetView=new DataView(meshBody);
+facetView.setUint32(0,1);facetView.setUint32(4,11);
+facetView.setUint32(80,1);facetView.setUint32(84,1);facetView.setUint32(88,3);
+const words=[0,0,0,0,0,1,100,0,0,0,0,1,0,100,0,0,0,1];
+words.forEach((v,i)=>facetView.setFloat32(92+4*i,v));
+const mesh=decodeRvmPrimitivePayload(meshBody);
+assert.equal(mesh.code,11);
+assert.equal(mesh.supportedForEmission,true);
+assert.equal(mesh.candidateEmissionKind,'facet');
+assert.deepEqual(mesh.facets[0][0].vertices,[[0,0,0],[100,0,0],[0,100,0]]);
+assert.deepEqual(mesh.facets[0][0].normals,[[0,0,1],[0,0,1],[0,0,1]]);
+assert.equal(mesh.payloadSemantics.vertexCount,3);
+facetView.setUint32(88,99);
+assert.throws(()=>decodeRvmPrimitivePayload(meshBody),/Invalid vertex count/);
 
 const standaloneSemantics = inferRvmPrimitivePayloadSemantics(7, snout.bbox, snout.payload, classifyRvmPrimitivePayload(7, 116));
 assert.equal(standaloneSemantics.semanticType, 'rmss-rhbg-frustum-like');
