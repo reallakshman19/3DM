@@ -89,3 +89,32 @@ Pinned cross-application CI checkout to the corrected exact Editor draft head.
 Additional real-source BOOLEANS: 4 BM1 annular pipe source meshes × union,
 difference, intersection = 12/12 vs analytic faceted-annulus/box calculation;
 maximum relative volume discrepancy 0.0000289%; JS sufficient for these cases.
+
+## 2026-12-20 — GEO-31–35 continuation
+Owner authorized five corrective batches and actual-source Chromium validation;
+PR6 must remain draft/unmerged. Prior remote tree be943b166caacf692ea0a0833e60a601c072c468.
+Work: anchored exchange fidelity, native binary readback, optional geometry error
+budget, direct edit interoperability and original-source replay. No default change,
+no catalogue inference, no release. Independent re-review is separate.
+
+GEO-32: independent cdyk binary parser accepted five positive original-source
+exports including ATT; separate byte scanner checked 53 bodies, max recorded
+vertex error 0.001146 mm. Independent parser-to-GLB and Blender actual import:
+53/53 mesh objects, 94,992 triangles, maximum
+aggregate bounding-box deviation 0.002221 mm. Native Huldra as-built reference
+also imported through separate parser (2,185 mesh objects). Direct proprietary
+AVEVA/Navisworks and two additional genuinely distinct native files not executed.
+Tracked actual GLB: 372/372 occurrences, 129378 retained triangles, max independent
+vertex discrepancy 0.000505 mm; Chromium desktop and mobile completed.
+GEO-34: optional chord budget for analytic tessellation with fixed segment caps;
+conservative two-parameter triangle interpolation bound, exact circular ring
+sagitta, no retessellation of source meshes, explicit warning when tolerance
+unverified or cap insufficient. 33/33 source/budget runs retained all eligible
+bodies; 8 cap-limited cases warned, 108 independent formula cross-checks,
+source GLB output after timestamp header identical across three budgets.
+Converter pose-only edit preserves source asset hash/provenance; edited result
+and undo/redo checked on actual source mesh. 14/14 precision/pose Chromium
+journeys, 12 actual-source hollow Boolean and 12 role controls passed.
+Prior defaults unchanged; 3DM workflow pins exact updated PR96 head befb8b19c14fa5be600515210ca822118a9c33cf.
+Targeted geometry tests plus new regression pass; exact-head CI checked separately.
+No new external service, no merge/deploy; fresh IR delta is separate.

@@ -1,4 +1,4 @@
-import {makeBody} from '../vendor/geometry-contract/geometry-contract.mjs';
+import {makeBody,canonicalJson} from '../vendor/geometry-contract/geometry-contract.mjs';
 import {authoredAsset} from './geometry-solid-kernel.js';
 import {makeWireframe} from './geometry-wireframe.js';
 import {createGeometryHistory,uniqueOccurrence,sourceBody,upsertGeometryBody,addBooleanResult,identityKey} from './geometry-workbench-model.js';
@@ -6,12 +6,12 @@ const $=id=>document.getElementById(id),status=s=>$('status').textContent=s;
 const history=createGeometryHistory(),view=makeWireframe($('preview'),{getPickTolerance:()=>$('pickTolerance').valueAsNumber,onPick:previewPick});
 let doc=history.current,pending=null,result=null,sourceName='geometry',editTarget=null,previewChoices=[];
 const hints={box:'{"lengths":[100,80,60]}',cylinder:'{"radius":50,"length":100}',sphere:'{"diameter":100}',snout:'{"radiusBottom":50,"radiusTop":25,"height":80,"offsetX":0,"offsetY":0}',pyramid:'{"bottom":[100,80],"top":[50,40],"offset":[0,0],"height":60}',mesh:'{"positionsMm":[0,0,0,100,0,0,0,100,0],"indices":[0,1,2],"topology":"surface"}',extrusion:'{"outer":[[0,0],[100,0],[100,100],[0,100]],"holes":[[[25,25],[75,25],[75,75],[25,75]]],"heightMm":60}',sweep:'{"outer":[[0,0],[100,0],[100,50],[0,50]],"sections":[{"originMm":[0,0,0],"basis":{"x":[1,0,0],"y":[0,1,0],"z":[0,0,1]}},{"originMm":[30,40,100],"basis":{"x":[1,0,0],"y":[0,1,0],"z":[0,0,1]}}]}',elbow:'{"bendRadius":100,"tubeRadius":25,"sweepAngleRad":1.5707963267948966}'};
-const prefs=['profile','origin','placementTolerance','material','radial','longitudinal','previewLimit','glbScale','glbRole','glbScene','booleanTolerance','booleanWork','booleanKernel','operandPolicy','booleanRole','pickTolerance'];
+const prefs=['profile','origin','placementTolerance','material','radial','longitudinal','chordError','previewLimit','glbScale','glbRole','glbScene','booleanTolerance','booleanWork','booleanKernel','operandPolicy','booleanRole','pickTolerance'];
 const configKey='geometry-workbench.settings.v2';
 try{const saved=JSON.parse(localStorage.getItem(configKey)||'null');if(saved){$('validateMaterial').checked=saved.validateMaterial===true;for(const id of prefs)if(saved.values?.[id]!==undefined)$(id).value=saved.values[id];for(const el of document.querySelectorAll('[name=roles]'))el.checked=saved.roles?.includes(el.value)??el.checked;}}catch{}
 function savePrefs(){try{localStorage.setItem(configKey,JSON.stringify({values:Object.fromEntries(prefs.map(id=>[id,$(id).value])),roles:roles(),validateMaterial:$('validateMaterial').checked}));}catch{status('Settings persistence unavailable');}}
 const roles=()=>[...document.querySelectorAll('[name=roles]:checked')].map(x=>x.value);
-const tessellation=()=>({radialSegments:$('radial').valueAsNumber,longitudinalSegments:$('longitudinal').valueAsNumber});
+const tessellation=()=>({radialSegments:$('radial').valueAsNumber,longitudinalSegments:$('longitudinal').valueAsNumber,...($('chordError').value.trim()?{chordErrorMm:$('chordError').valueAsNumber}:{})});
 const setHint=()=>{$('parameters').placeholder=hints[$('kind').value];$('parameterHint').textContent='Format: '+hints[$('kind').value];};
 setHint();$('kind').onchange=setHint;
 const resetResult=()=>{result=null;for(const k of ['rvm','att','audit'])$(k).disabled=true;view.set([]);previewChoices=[];$('previewCandidates').replaceChildren();$('previewCandidates').disabled=true;$('pickedBody').textContent='No written body selected.';$('ledger').textContent='No current conversion.';$('bounds').textContent='No geometry written.';};
@@ -61,12 +61,12 @@ $('addBody').onclick=()=>{try{
  const uid=$('uid').value.trim();if(!uid)throw Error('Occurrence ID is required');
  const c=uniqueOccurrence(doc,uid),baseline=doc,target=editTarget;
  if(c&&!c.derived?.geometryExchange)throw Error('Existing legacy occurrence has no authoritative geometry; use a new occurrence ID');
- const list=c?.derived?.geometryExchange?.bodies||[],asset=authoredAsset($('kind').value,JSON.parse($('parameters').value),tessellation());
+ const list=c?.derived?.geometryExchange?.bodies||[],parameters=JSON.parse($('parameters').value),prior=target?list.find(b=>b.id===target.bodyId&&b.geometryRef===target.geometryRef):null,source=prior?.asset.resolution&&['extrusion','sweep'].includes(prior.asset.resolution.method)?prior.asset.resolution.source:null,same=prior&&$('kind').value===(source?prior.asset.resolution.method:prior.asset.kind)&&canonicalJson(parameters)===canonicalJson(source||prior.asset.parameters),asset=same?prior.asset:authoredAsset($('kind').value,parameters,tessellation());
  let id=$('bodyId').value.trim();if(!id){let index=1;while(list.some(b=>b.id==='body-'+index))index++;id='body-'+index;}
- const body=makeBody({id,role:$('bodyRole').value,transform:{originMm:vec('placement'),basis:JSON.parse($('basis').value)},asset,provenance:target?'explicit user edit; previous geometry '+target.geometryRef:'direct user-authored geometry'});
+ const body=makeBody({id,role:$('bodyRole').value,transform:{originMm:vec('placement'),basis:JSON.parse($('basis').value)},asset,provenance:same?prior.provenance:target?'explicit user edit; previous geometry '+target.geometryRef:'direct user-authored geometry'});
  const previous=list.findIndex(b=>b.id===id),next=upsertGeometryBody(baseline,uid,body,target);
  const commit=()=>{if(doc!==baseline)throw Error('Source changed; edit not applied');adopt(next);status((previous<0?'Added ':'Replaced ')+uid+' / '+body.id);};
- if(body.role==='physical'&&asset.kind==='mesh'){begin('Validating authored material…',commit).postMessage({operation:'inspect-material',body,config:materialConfig()});}else commit();
+ if(body.role==='physical'&&asset.kind==='mesh'&&(!same||prior.role!=='physical')){begin('Validating authored material…',commit).postMessage({operation:'inspect-material',body,config:materialConfig()});}else commit();
  }catch(e){status(e.message);}};
 function materialConfig(){return {kernel:$('booleanKernel').value,toleranceMm:$('booleanTolerance').valueAsNumber,maxWork:$('booleanWork').valueAsNumber,tessellation:tessellation()};}
 function operand(id){const value=$(id).value;if(value===''||!choices[Number(value)])throw Error('Select a physical operand');const {c,b}=choices[Number(value)];return sourceBody(doc,String(c.id),b.id);}

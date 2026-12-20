@@ -1,3 +1,4 @@
+import {selectFacetBudget} from './geometry-tessellation-budget.js';
 // Category-independent compiler for authoritative geometry. The legacy pipeline is
 // deliberately separate; missing resolved geometry never becomes a guessed cylinder.
 import {hashText,SCHEMA,FRAME} from '../vendor/geometry-contract/geometry-contract.mjs';
@@ -41,6 +42,8 @@ function primitiveFor(entry,opts,name,meshCache,ledger){
  if(kind==='elbow'&&!tessellate)throw Error('Native elbow code 4 not qualified; configure hybrid tessellation or all-facets');
  const primitive={...asset.parameters,kind:mesh||tessellate?'facet':kind,name,center:transform.originMm.map((x,i)=>x-opts.originMm[i]),basis:transform.basis,direction:transform.basis.z,material:opts.materialId};
  if(mesh||tessellate){
+  const precision=opts.tessellation?.chordErrorMm!=null?selectFacetBudget(asset,opts.tessellation):null;
+  if(precision){primitive.facetPrecision=precision;if(precision.achievedMm==null||precision.achievedMm>precision.requestedMm)ledger.push({uid:entry.uid,bodyId:body.id,status:'source-warning',message:precision.achievedMm==null?'Source mesh retained; analytic chord error is unverified':'Configured chord error budget exceeds segment cap capability; body retained',facetPrecision:precision});}
   // A physical body and a reference may share the same source asset, but
   // orientation repair belongs only to physical export representation.
   let cached=meshCache.get(asset);if(!cached){cached=new Map();meshCache.set(asset,cached);}
@@ -84,7 +87,7 @@ export function buildGeometryRvmModel(doc,options){
    if(opts.placementToleranceMm!=null){const bound=placementRoundoffMm(primitive);if(bound>opts.placementToleranceMm)ledger.push({uid,bodyId:body.id,status:'source-warning',message:'Float32 placement roundoff bound exceeds configured tolerance; consider export rebase; body retained',placementRoundoffBoundMm:bound,toleranceMm:opts.placementToleranceMm});}
    children.push({name,reviewName:name,material:opts.materialId,layer:'GEOMETRY',primitives:[primitive],children:[],attributes:{
     ...scalarAttributes(attributes),SOURCE_UID:uid,BODY_ID:body.id,CLASSIFICATION:classification||'',BODY_ROLE:body.role,GEOMETRY_REF:body.geometryRef,GEOMETRY_PROVENANCE:body.provenance,...(primitive.windingReversedShells?{RVM_WINDING_REVERSED:primitive.windingReversedShells}:{})}});
-   ledger.push({uid,bodyId:body.id,status:'written',geometryRef:body.geometryRef,reviewName:name,kind:primitive.kind,...(primitive.windingReversedShells?{reversedShells:primitive.windingReversedShells}:{})});
+   ledger.push({uid,bodyId:body.id,status:'written',geometryRef:body.geometryRef,reviewName:name,kind:primitive.kind,...(primitive.facetPrecision?{facetPrecision:primitive.facetPrecision}:{}),...(primitive.windingReversedShells?{reversedShells:primitive.windingReversedShells}:{})});
   }catch(error){ledger.push({uid,bodyId:body.id,status:'unresolved',message:error.message});}
  }
  const counts={};for(const row of ledger)counts[row.status]=(counts[row.status]||0)+1;

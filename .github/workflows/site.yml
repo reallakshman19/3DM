@@ -30,7 +30,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: reallakshman19/GLB-PCF-2.5-Editor
-          ref: cdede9da1e81867971dda9b3ae806765bdf39d5f
+          ref: befb8b19c14fa5be600515210ca822118a9c33cf
           path: geometry-editor-candidate
           persist-credentials: false
       - name: Advisory geometry-first actual Chromium journeys
