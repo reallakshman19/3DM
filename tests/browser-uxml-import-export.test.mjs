@@ -1,3 +1,4 @@
+import {routePinnedBrowserDependencies} from './browser-pinned-dependencies.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -186,6 +187,7 @@ try {
     if (msg.type() === 'error') consoleErrors.push(msg.text());
   });
 
+  await routePinnedBrowserDependencies(page);
   await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(
     () => Boolean(window.__3D_MARKUP_MANAGED_STAGE_JSON_UI__ && window.__3D_MARKUP_UXML_MOCK_SAMPLE__ && window.__viewerApi),
