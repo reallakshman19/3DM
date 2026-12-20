@@ -73,6 +73,16 @@ try{
  assert.deepEqual(trial.anchors,src.anchors);assert.deepEqual(trial.components.map(c=>c.id),src.components.map(c=>c.id));assert.equal(trial.components.find(c=>c.id===occ.id).derived.geometryExchange.bodies.length,1);
  await L(R,'inputFile').setInputFiles(sourceTrial);await wait(R,'Loaded source-attachment-trial');await L(R,'convert').click();await wait(R,'1 written');
  const trialBytes=await download(R,'rvm',path.join(out,'source-attachment-trial.rvm'));assert.equal(scanRvmPrimitivePayloads(trialBytes).length,1);
+ // UI save must not discard the structured fields during repeated normalization.
+ const evidenceOwner=trial.components.findIndex(c=>c.id!==occ.id&&!c.derived?.geometryExchange?.bodies?.length);
+ assert.ok(evidenceOwner>=0);await L(R,'sourceOccurrence').selectOption(String(evidenceOwner));
+ await L(R,'sourceEvidenceSection').evaluate(e=>e.open=true);
+ await L(R,'sourceEvidenceStatus').selectOption('missing');await L(R,'sourceEvidenceLocator').fill('Original source occurrence '+trial.components[evidenceOwner].id);
+ await L(R,'sourceEvidenceNotes').fill('Physical boundary not present');await L(R,'sourceEvidenceField').fill('physical boundary');
+ await L(R,'sourceEvidenceObserved').fill('not recorded');await L(R,'saveEvidence').click();await wait(R,'Recorded explicit source evidence');
+ const evidenceDoc=JSON.parse((await download(R,'saveSource',path.join(out,'source-structured-evidence.json'))).toString());
+ assert.deepEqual(evidenceDoc.components[evidenceOwner].derived.geometrySourceEvidence.at(-1).dimension,{field:'physical boundary',observed:'not recorded',proposed:null,unit:null});
+
  await E.screenshot({path:path.join(out,'source-attachment-editor.png'),fullPage:true});rows.push({name:'source attachment dimension trial',written:1,originalSourceRecovery:false,sourceIdentity:true});
  // Actual UI Boolean, explicit operand role retention, downloaded binary.
  await R.goto(base+'/converter/geometry-workbench.html');

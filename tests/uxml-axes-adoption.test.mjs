@@ -69,8 +69,8 @@ console.log('1) Shared vendor/uxml-axes integrity and upstream 9/9 test executio
   }
   const run = spawnSync(process.execPath, ['--test', 'vendor/uxml-axes/uxml-axes.test.mjs'], { encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
-  assert.match(run.stdout, /# pass 9/);
-  assert.match(run.stdout, /# fail 0/);
+  assert.match(run.stdout, /(?:#|ℹ) pass 9\b/);
+  assert.match(run.stdout, /(?:#|ℹ) fail 0\b/);
 }
 
 console.log('2) Real file WT01_C2.uxml: AXES_NOT_STATED warning, 7000x8000x3000 span, save round-trip, problems(doc)=[]...');

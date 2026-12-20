@@ -40,16 +40,16 @@ $('sourceOccurrence').onchange=()=>{$('sourceBody').value='';resetEvidenceDraft(
 $('loadBody').onclick=()=>{try{const {c,b}=selectedSource()||{};if(!b)throw Error('Select an unambiguous valid body');const resolution=b.asset.resolution,method=resolution&&['extrusion','sweep'].includes(resolution.method)&&resolution.source?resolution.method:b.asset.kind;
  $('uid').value=String(c.id);$('bodyId').value=b.id;$('kind').value=method;setHint();$('parameters').value=JSON.stringify(method===b.asset.kind?b.asset.parameters:resolution.source);$('placement').value=b.transform.originMm.join(',');$('basis').value=JSON.stringify(b.transform.basis);$('bodyRole').value=b.role;
  editTarget={uid:String(c.id),bodyId:b.id,geometryRef:b.geometryRef,transform:b.transform,role:b.role};$('editState').textContent=`Explicit edit of ${c.id} / ${b.id}; original source geometry reference and placement are recorded on apply.`;status('Loaded body '+c.id+' / '+b.id+' for editing');}catch(e){status(e.message);}};
-const evidenceInput=()=>normalizeSourceEvidence({status:$('sourceEvidenceStatus').value,locator:$('sourceEvidenceLocator').value,notes:$('sourceEvidenceNotes').value,field:$('sourceEvidenceField').value,observed:$('sourceEvidenceObserved').value,proposed:$('sourceEvidenceProposed').value,unit:$('sourceEvidenceUnit').value});
+const evidenceInput=()=>({status:$('sourceEvidenceStatus').value,locator:$('sourceEvidenceLocator').value,notes:$('sourceEvidenceNotes').value,field:$('sourceEvidenceField').value,observed:$('sourceEvidenceObserved').value,proposed:$('sourceEvidenceProposed').value,unit:$('sourceEvidenceUnit').value});
 function selectedEvidenceOwner(){const i=$('sourceOccurrence').value,owner=i===''?null:doc.components[Number(i)];if(!owner?.id||uniqueOccurrence(doc,String(owner.id))!==owner)throw Error('Select an unambiguous source occurrence');return owner;}
 $('saveEvidence').onclick=()=>{try{const owner=selectedEvidenceOwner();adopt(recordSourceEvidence(doc,String(owner.id),evidenceInput()));status('Recorded explicit source evidence; geometry unchanged');}catch(e){status(e.message);}};
 $('attachEvidenceBody').onclick=()=>{try{
- if(pending)return;const owner=selectedEvidenceOwner(),evidence=evidenceInput(),baseline=doc,bodyId=$('bodyId').value.trim();
+ if(pending)return;const owner=selectedEvidenceOwner(),input=evidenceInput(),evidence=normalizeSourceEvidence(input),baseline=doc,bodyId=$('bodyId').value.trim();
  if(!bodyId)throw Error('Enter a unique body ID in the authoring fields');
  if(!['documented','authored'].includes(evidence.status))throw Error('Record missing/conflicting evidence without attaching a body');
  const asset=authoredAsset($('kind').value,JSON.parse($('parameters').value),tessellation());
  const body=makeBody({id:bodyId,role:$('bodyRole').value,transform:{originMm:vec('placement'),basis:JSON.parse($('basis').value)},asset,provenance:'explicit '+evidence.status+' body attachment; '+(evidence.locator||'user-authored')});
- const next=recordSourceEvidence(baseline,String(owner.id),evidence,body),commit=()=>{if(doc!==baseline)throw Error('Source changed; attachment not applied');adopt(next);status('Attached explicit body to '+owner.id+'; anchors retained, relation unverified');};
+ const next=recordSourceEvidence(baseline,String(owner.id),input,body),commit=()=>{if(doc!==baseline)throw Error('Source changed; attachment not applied');adopt(next);status('Attached explicit body to '+owner.id+'; anchors retained, relation unverified');};
  if(body.role==='physical'&&asset.kind==='mesh')begin('Validating attached material…',commit).postMessage({operation:'inspect-material',body,config:materialConfig()});else commit();
  }catch(e){status(e.message);}};
 $('newBody').onclick=()=>{resetEdit();$('uid').value='';status('New body');};

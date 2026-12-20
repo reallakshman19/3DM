@@ -27,3 +27,10 @@ for(let i=0;i<3;i++)for(let j=0;j<3;j++)assert.equal(view.getFloat32(12+i*24+j*4
 const u=points[1].map((x,i)=>x-points[0][i]),v=points[2].map((x,i)=>x-points[0][i]),n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],l=Math.hypot(...n);
 for(let i=0;i<3;i++)assert.equal(view.getFloat32(24+i*4),Math.fround(n[i]/l));
 console.log('Actual original WT01 evidence-only, tracked GLB same-owner attachment, independent facet bytes and negative controls passed.');
+const structured=recordSourceEvidence(source,c.id,{...e,field:'support physical boundary',observed:'not recorded'});
+assert.deepEqual(structured.components.find(x=>x.id===c.id).derived.geometrySourceEvidence.at(-1).dimension,{field:'support physical boundary',observed:'not recorded',proposed:null,unit:null});
+assert.throws(()=>recordSourceEvidence(source,c.id,{...e,field:'wall',observed:'not recorded',proposed:'10',unit:'mm'}),/documented\/authored/);
+assert.throws(()=>recordSourceEvidence(source,c.id,{...e,status:'documented',field:'wall',proposed:'10'}),/explicit unit/);
+const conflicting=structuredClone(source),port=conflicting.ports[0];port.anchorId=conflicting.anchors.find(a=>a.componentId!==port.componentId).id;
+const conflictAudit=compileGeometryRvm(conflicting,opts).audit;
+assert.ok(conflictAudit.ledger.some(x=>x.uid===port.componentId&&x.status==='source-warning'&&x.message.includes('different occurrence')));

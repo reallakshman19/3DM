@@ -74,3 +74,9 @@ const badCount=Buffer.from(nativeBytes);badCount.writeUInt32BE(0xffffffff,facetO
 assert.throws(()=>scanRvmPrimitivePayloads(badCount),/polygon count/);
 const badVertex=Buffer.from(nativeBytes);badVertex.writeUInt32BE(0x7fc00000,facetOffset+116);
 assert.throws(()=>scanRvmPrimitivePayloads(badVertex),/Non-finite/);
+const unknown=Buffer.from(nativeBytes);for(let i=0;i<4;i++)unknown.writeUInt32BE(88,decoded[0].offset+i*4);
+assert.throws(()=>scanRvmPrimitivePayloads(unknown),/Unsupported native chunk/);
+const badEnd=Buffer.from(nativeBytes);badEnd.writeUInt32BE(0xdeadbeef,badEnd.length-4);
+assert.throws(()=>scanRvmPrimitivePayloads(badEnd),/END: payload/);
+const badBounds=Buffer.from(nativeBytes);badBounds.writeFloatBE(1e10,decoded[0].offset+80);
+assert.throws(()=>scanRvmPrimitivePayloads(badBounds),/inverted primitive bounding box/);

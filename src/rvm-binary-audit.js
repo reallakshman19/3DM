@@ -1,3 +1,4 @@
+const KNOWN_REVIEW_CHUNKS=new Set(['HEAD','MODL','CNTB','PRIM','CNTE','COLR','END:']);
 const REQUIRED_REVIEW_CHUNKS = ['HEAD', 'MODL', 'CNTB', 'PRIM', 'CNTE', 'END:'];
 
 export function auditRvmBinary(buffer, options = {}) {
@@ -28,11 +29,13 @@ export function auditRvmBinary(buffer, options = {}) {
       break;
     }
 
+    if(!KNOWN_REVIEW_CHUNKS.has(id))issues.push(`Unsupported native chunk ${id} at ${offset}; cannot certify full readback`);
     const bodyLength = Math.max(nextOffset - offset - 24, 0);
     chunks.push({ id, offset, nextOffset, marker, bodyLength });
     if (id === 'CNTB') depth++;
     if (id === 'CNTE' && --depth < 0) issues.push(`CNTE without open CNTB at ${offset}`);
     if (id === 'PRIM' && depth <= 0) issues.push(`PRIM outside CNTB at ${offset}`);
+    if(id==='END:'&&(bodyLength!==4||view.getUint32(offset+24,false)!==1))issues.push('Invalid END: payload marker');
     if (id === 'END:' && depth !== 0) issues.push(`END: with open container depth ${depth}`);
     offset = nextOffset;
 

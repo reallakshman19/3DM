@@ -163,6 +163,7 @@ export function decodeRvmPrimitivePayload(body) {
   const payload = facets ? [] : readFloat32Array(view, COMMON_PRIMITIVE_BODY_BYTES, (arrayBuffer.byteLength - COMMON_PRIMITIVE_BODY_BYTES) / 4);
   const classification = classifyRvmPrimitivePayload(code, arrayBuffer.byteLength);
   if (![...matrix,...bbox,...payload].every(Number.isFinite)) throw Error('Non-finite primitive data');
+  if(bbox.slice(0,3).some((v,i)=>v>bbox[i+3]))throw Error('Invalid inverted primitive bounding box');
   const semantics = facets ? {semanticType:'rmss-rhbg-mesh-facet-like',semanticConfidence:'decoded-contours',candidateEmissionKind:'facet',bboxConsistentWithPayload:null,payloadSemantics:{polygonCount:facets.length,contourCount:facets.reduce((n,p)=>n+p.length,0),vertexCount:facets.reduce((n,p)=>n+p.reduce((s,c)=>s+c.vertices.length,0),0)}} : inferRvmPrimitivePayloadSemantics(code, bbox, payload, classification);
 
   return {
