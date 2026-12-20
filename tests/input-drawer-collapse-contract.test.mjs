@@ -22,7 +22,7 @@ assert.match(index, /data-section="export"/, 'Workflow drawer must expose an exp
 assert.match(index, /conversionOptionsCompatRoot[\s\S]*hidden/, 'Legacy conversion and sideload controls must remain hidden for controller compatibility.');
 assert.doesNotMatch(index, /data-collapsible="sideload"/, 'Visible sideload collapsible section must not return to the drawer.');
 
-assert.match(staticShellCss, /input-root-card\[data-section="input"\]\s*>\s*\.file-drop[\s\S]*display:\s*grid\s*!important/, 'Input file drop must be owned by persistent input-root-card CSS.');
+assert.match(staticShellCss, /input-root-card\[data-section="input"\][^\{]*\.file-drop[\s\S]*display:\s*grid\s*!important/, 'Input file drop must be owned by persistent input-root-card CSS.');
 assert.match(staticShellCss, /input-root-card\[data-section="input"\]\s*>\s*\.input-primary-actions[\s\S]*display:\s*flex\s*!important/, 'Input action row must remain visible and one-row through persistent input-root-card CSS.');
 assert.match(staticShellCss, /INPUT is not a collapsible workflow-card/, 'CSS contract must document why INPUT is outside workflow-card collapse.');
 assert.match(staticShellCss, /conversion-options-compat-root\s*\{\s*display:\s*none\s*!important/, 'Hidden compatibility controls must not consume visible drawer space.');

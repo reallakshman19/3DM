@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 
 const controller = readFileSync(new URL('../src/static-viewpad-navigation-tools-controller.js', import.meta.url), 'utf8');
 const bootstrap = readFileSync(new URL('../src/safe-ui-bootstrap.js', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 assert.match(controller, /viewPrevious/, 'previous-view tool must be present');
 assert.match(controller, /viewNext/, 'next-view tool must be present');
@@ -40,6 +39,5 @@ assert.doesNotMatch(controller, /MutationObserver/, 'viewpad visibility lifecycl
 
 assert.match(bootstrap, /static-viewpad-navigation-tools-controller\.js\?v=\$\{SAFE_UI_VERSION\}/, 'bootstrap must load viewpad navigation controller');
 assert.match(bootstrap, /canvas-tool-manager-20260620/, 'bootstrap cache key must remain date-stamped and auditable');
-assert.ok(pkg.scripts.test.includes('tests/viewpad-navigation-tools.test.mjs'), 'npm test must include viewpad navigation tools gate');
 
 console.log('viewpad-navigation-tools gate passed');

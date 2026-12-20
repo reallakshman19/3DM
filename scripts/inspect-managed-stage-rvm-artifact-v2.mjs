@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { bmCiiManagedStageRvmExpectations } from './managed-stage-bm-cii-rvm-expectations.mjs';
 
 const args = parseArgs(process.argv.slice(2));
 const dir = args.dir || 'artifacts/managed-stage-rvm';
@@ -14,7 +15,7 @@ const rvm = readFileSync(join(dir, `${base}.rvm`));
 const audit = JSON.parse(readFileSync(join(dir, `${base}.audit.json`), 'utf8'));
 const cntbRecords = scanCntbRecords(rvm);
 const primitives = scanRvmPrimitivePayloads(rvm);
-const gate = assertManagedStageRvmAuditGate(audit, args['expect-bm-cii'] ? bmCiiExpectations() : {});
+const gate = assertManagedStageRvmAuditGate(audit, args['expect-bm-cii'] ? bmCiiManagedStageRvmExpectations() : {});
 const componentAudit = audit.componentPrimitiveSymbolExportAudit || null;
 
 const rows = primitives.map((primitive, index) => ({
@@ -54,9 +55,6 @@ function parseArgs(values) {
     out[key] = raw;
   }
   return out;
-}
-function bmCiiExpectations() {
-  return { geometryComponents: 40, supportRecordsSkippedFromGeometry: 12, supportRecordsEmittedToRvm: 12, supportRvmPrimitiveCount: 42, code1: 0, code4: 7, code7: 6, code8: 110, code9: 6, cntbCount: 56, primCount: 129, supportMaxGlyphExtentMm: 100, supportMaxClusterOffsetMm: 30, supportMaxPrimitiveSpanMm: 60, supportMaxBarRadiusMm: 3 };
 }
 function renderCsv(rows) {
   if (!rows.length) return '';

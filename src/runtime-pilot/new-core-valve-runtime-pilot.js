@@ -46,6 +46,7 @@ function populatedPlan(base, rows, attRows, errors) {
   
   if (!attRowsMatchRvmPrimitives && !errors.includes('att row count mismatch')) errors.push('att row count mismatch');
 
+  if (!errors.length && plannedRvmPrimitiveCount === 0) errors.push('nothing to export');
   const subsetReady = errors.length === 0 && attRowsMatchRvmPrimitives;
   return { ...base, subsetReady, plannedCylinderCount: rows.cylinders.length, plannedTorusCount: rows.toruses.length, plannedFlangeCylinderCount: rows.flanges.length, plannedValveBodyCount: rows.valves.length, generatedValveCount: rows.valves.length, blockedValveCount: rows.blockedValves.length, plannedRvmPrimitiveCount, plannedAttRowCount: attRows.length, attRowsMatchRvmPrimitives, deferredSupportCount: rows.deferredSupports.length, cylinderPrimitives: rows.cylinders.map(copy), torusPrimitives: rows.toruses.map(copy), flangeCylinderPrimitives: rows.flanges.map(copy), valveBodyPrimitives: rows.valves.map(copy), attRows, excludedItems: excludedItems(rows), sourceTrace: sourceTrace(rows), warnings: [...base.warnings, ...rows.warnings], errors };
 }

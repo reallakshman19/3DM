@@ -1,24 +1,24 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { managedStageUiSource } from './managed-stage-ui-source.mjs';
 
-const bridge = fs.readFileSync('src/managed-stage-viewer-api-bridge.js', 'utf8');
+const appSource = fs.readFileSync('src/app.js', 'utf8');
 const sampleController = fs.readFileSync('src/managed-stage-bm-cii-json-sample-controller.js', 'utf8');
-const managedController = fs.readFileSync('src/managed-stage-json-ui-controller.js', 'utf8');
+const managedController = managedStageUiSource;
 
-assert.match(bridge, /ManagedStageViewerApiBridge\.v1/);
-assert.match(bridge, /__THREED_MARKUP_VIEWER__/);
-assert.match(bridge, /__viewerApi/);
-assert.match(bridge, /__3D_MARKUP_VIEWER_RUNTIME__/);
-assert.match(bridge, /setModelRoot\(modelRoot, meta = \{\}\)/);
-assert.match(bridge, /clearModelRoot\(meta = \{\}\)/);
-assert.match(bridge, /runtime\.scene\.add\(modelRoot\)/);
-assert.match(bridge, /fitRuntimeModel\(runtime, modelRoot\)/);
-assert.match(bridge, /viewer:model-loaded/);
-assert.match(bridge, /viewer:managed-stage-viewer-api-ready/);
+assert.match(appSource, /3DMarkupViewerApi\.v1/);
+assert.match(appSource, /__THREED_MARKUP_VIEWER__/);
+assert.match(appSource, /__viewerApi/);
+assert.match(appSource, /__3D_MARKUP_VIEWER_RUNTIME__/);
+assert.match(appSource, /setModelRoot\(root, options = \{\}\)/);
+assert.match(appSource, /clearModelRoot\(\)/);
+assert.match(appSource, /getModelRoot\(\)/);
+assert.match(appSource, /selectObject\(target\)/);
+assert.match(appSource, /viewer:model-loaded/);
 
-assert.match(sampleController, /import '\.\/managed-stage-viewer-api-bridge\.js';/);
-assert.match(managedController, /Viewer API unavailable for managed-stage preview/);
-assert.match(managedController, /api\.setModelRoot\(root, \{ source: 'managed-stage-json'/);
-assert.match(managedController, /api\.clearModelRoot\(\{ source: 'managed-stage-json'/);
+assert.match(sampleController, /ManagedStageBmCiiJsonSampleController\.v/);
+assert.match(managedController, /api\?\.setModelRoot/);
+assert.match(managedController, /showManagedStagePreview/);
+assert.match(managedController, /clearManagedStagePreview/);
 
-console.log('managed-stage viewer API bridge exposes setModelRoot for bundled JSON preview');
+console.log('managed-stage viewer API bridge exposes setModelRoot and selectObject for bundled JSON preview');

@@ -112,8 +112,8 @@ assert.equal(assertGeometryResolutionAudit(geometryAudit, {
   itemFrameCount: 19,
   resolvedStraightPipeCount: 19,
   supportPlacementCount: 12,
-  blockedUnresolvedComponentCount: 21,
-  unresolvedGeometryCount: 21
+  blockedUnresolvedComponentCount: 6,
+  unresolvedGeometryCount: 6
 }).ok, true);
 
 const primitiveModel = compileResolvedGeometryToPrimitives(resolvedGeometry, geometryAudit);
@@ -125,16 +125,16 @@ assert.equal(assertPrimitiveCompilationAudit(primitiveAudit, {
   navisTransformApplied: false,
   writerCallCount: 0,
   exportDecisionCount: 0,
-  primitiveCount: 19,
-  cylinderPrimitiveCount: 19,
+  primitiveCount: 34,
+  cylinderPrimitiveCount: 26,
   torusPrimitiveCount: 0,
   boxPrimitiveCount: 0,
   spherePrimitiveCount: 0,
   pyramidPrimitiveCount: 0,
   supportPrimitiveCount: 0,
   deferredSupportPrimitiveCount: 12,
-  blockedUnresolvedGeometryCount: 21,
-  blockedPrimitiveCount: 21,
+  blockedUnresolvedGeometryCount: 6,
+  blockedPrimitiveCount: 6,
   missingDimensionCount: 0
 }).ok, true);
 
@@ -153,14 +153,14 @@ assert.equal(assertExportModelCompilationAudit(exportAudit, {
   binaryPayloadCount: 0,
   textPayloadCount: 0,
   glbPayloadCount: 0,
-  rvmPrimitivePlanCount: 19,
-  rvmCylinderPlanCount: 19,
+  rvmPrimitivePlanCount: 26,
+  rvmCylinderPlanCount: 26,
   rvmTorusPlanCount: 0,
   rvmBoxPlanCount: 0,
   rvmSpherePlanCount: 0,
   rvmPyramidPlanCount: 0,
-  glbVisualPlanCount: 19,
-  blockedUnresolvedExportCount: 21,
+  glbVisualPlanCount: 26,
+  blockedUnresolvedExportCount: 6,
   deferredSupportExportCount: 12
 }).ok, true);
 
@@ -177,16 +177,16 @@ assert.equal(assertWriterAdapterAudit(writerAdapterAudit, {
   glbPayloadCount: 0,
   downloadSideEffectCount: 0,
   runtimeMutationCount: 0,
-  rvmPlannedChunkCount: 19,
-  rvmPlannedPrimChunkCount: 19,
-  rvmPlannedCylinderCount: 19,
+  rvmPlannedChunkCount: 26,
+  rvmPlannedPrimChunkCount: 26,
+  rvmPlannedCylinderCount: 26,
   rvmPlannedTorusCount: 0,
   rvmPlannedBoxCount: 0,
   rvmPlannedSphereCount: 0,
   rvmPlannedPyramidCount: 0,
-  attPlannedRecordCount: 19,
-  glbPlannedVisualCount: 19,
-  blockedUnresolvedWriterCount: 21,
+  attPlannedRecordCount: 34,
+  glbPlannedVisualCount: 26,
+  blockedUnresolvedWriterCount: 6,
   deferredSupportWriterCount: 12
 }).ok, true);
 
@@ -207,14 +207,14 @@ assert.equal(assertTestArtifactAdapterAudit(testArtifactAudit, {
   glbArtifactGenerated: false,
   glbArtifactBlocked: true,
   sourceTraceCount: 52,
-  tracedStraightPipeCount: 19,
-  tracedBlockedFlangeCount: 8,
+  tracedStraightPipeCount: 26,
+  tracedBlockedFlangeCount: 0,
   tracedBlockedValveCount: 6,
-  tracedBlockedBendCount: 7,
+  tracedBlockedBendCount: 0,
   tracedDeferredSupportCount: 12,
-  blockedFlangeCount: 8,
+  blockedFlangeCount: 0,
   blockedValveCount: 6,
-  blockedBendCount: 7,
+  blockedBendCount: 0,
   deferredSupportWriterCount: 12,
   runtimeTouched: false,
   browserTouched: false,
@@ -229,11 +229,11 @@ assert.equal(testArtifactPlan.rvmArtifact.reason.includes('straight-pipe subset 
 assert.equal(testArtifactPlan.rvmArtifact.reason.includes('until final review transform policy is implemented'), false, 'RVM artifact is no longer blocked by missing transform');
 assert.equal(testArtifactPlan.attArtifact.reason, 'ATT writer adapter requires production writer model bridge not implemented in Phase 8A', 'ATT bridge blocked deterministically');
 assert.equal(testArtifactPlan.glbArtifact.reason, 'GLB test artifact writer not implemented in Phase 8A', 'GLB bridge blocked deterministically');
-assert.equal(testArtifactPlan.blockedArtifactItems.filter((entry) => entry.family === 'flange').length, 8, 'blocked flange artifact items');
+assert.equal(testArtifactPlan.blockedArtifactItems.filter((entry) => entry.family === 'flange').length, 0, 'flanges with source dimensions are not blocked');
 assert.equal(testArtifactPlan.blockedArtifactItems.filter((entry) => entry.family === 'valve').length, 6, 'blocked valve artifact items');
-assert.equal(testArtifactPlan.blockedArtifactItems.filter((entry) => entry.family === 'elbow').length, 7, 'blocked bend artifact items');
+assert.equal(testArtifactPlan.blockedArtifactItems.filter((entry) => entry.family === 'elbow').length, 0, 'bends with known ends are not blocked');
 assert.equal(testArtifactPlan.deferredArtifactItems.filter((entry) => entry.family === 'support').length, 12, 'deferred support artifact items');
-assert.equal(JSON.stringify(testArtifactPlan).includes('inputxml-chord-midpoint-not-arc-center'), false, 'bend chord midpoint must not become artifact geometry');
+assert.equal(JSON.stringify(testArtifactPlan).includes('"TORUS"'), false, 'a chord midpoint must not become the centre of a bend arc');
 assert.equal(JSON.stringify(testArtifactPlan).includes('objectUrl'), false, 'no object URLs');
 assert.equal(JSON.stringify(testArtifactPlan).includes('downloadUrl'), false, 'no download URLs');
 assert.equal(JSON.stringify(testArtifactPlan).includes('productionWrite'), false, 'no production writes');

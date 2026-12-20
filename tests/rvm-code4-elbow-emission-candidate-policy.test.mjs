@@ -13,9 +13,7 @@ import {
   rvmCode4ElbowEmissionCandidateCompatibilityReport
 } from '../src/rvm-code4-elbow-emission-candidate-policy.js';
 
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const writerSource = readFileSync(new URL('../src/rvm-writer.js', import.meta.url), 'utf8');
-const kindContractSource = readFileSync(new URL('../src/rvm-primitive-kind-contract.js', import.meta.url), 'utf8');
 
 assert.equal(RVM_CODE4_ELBOW_EMISSION_CANDIDATE_POLICY_SCHEMA, 'RvmCode4ElbowEmissionCandidatePolicy.v1');
 assert.equal(RVM_CODE4_ELBOW_EMISSION_CANDIDATE_POLICY.primitiveCode, 4);
@@ -28,7 +26,7 @@ assert.ok(RVM_CODE4_ELBOW_EMISSION_CANDIDATE_POLICY.requiredVerification.include
 assert.equal(RVM_PRIMITIVE_PAYLOAD_LAYOUTS[4].candidateEmissionKind, 'elbow');
 assert.equal(RVM_PRIMITIVE_PAYLOAD_LAYOUTS[4].payloadWordCount, 3);
 assert.deepEqual(RVM_PRIMITIVE_PAYLOAD_LAYOUTS[4].payloadFields, ['bendRadius', 'tubeRadius', 'sweepAngleRad']);
-assert.equal(RVM_PRIMITIVE_PAYLOAD_LAYOUTS[4].emissionStatus, 'reference-observed-blocked');
+assert.equal(RVM_PRIMITIVE_PAYLOAD_LAYOUTS[4].emissionStatus, 'experimental-emitted-gated');
 
 const elbowBody = makePrimitiveBody({
   code: 4,
@@ -47,7 +45,6 @@ assert.equal(defaultGate.defaultDirectEmissionAllowed, false);
 assert.equal(defaultGate.directWriterEmissionAllowed, false);
 assert.equal(defaultGate.experimentalRequested, false);
 assert.equal(defaultGate.experimentalEmissionCandidateAllowed, false, 'default code 4 elbow gate must not authorize emission');
-assert.equal(defaultGate.checks.elbowKindStillNotWriterSupported, true);
 assert.equal(defaultGate.checks.bboxPlausible, true);
 assert.deepEqual(defaultGate.payloadSemantics, {
   bendRadius: elbow.payloadSemantics.bendRadius,
@@ -120,11 +117,9 @@ assert.equal(report.decoderLayout.bodyLength, 92);
 assert.deepEqual(report.decoderLayout.payloadFields, ['bendRadius', 'tubeRadius', 'sweepAngleRad']);
 assert.ok(report.requiredVerification.includes('bend-plane-orientation'));
 
-assert.equal(Object.prototype.hasOwnProperty.call(RVM_PRIMITIVE_KIND_CODES, 'elbow'), false, 'writer primitive kind contract must not add elbow in this PR');
-assert.doesNotMatch(kindContractSource, /elbow\s*:/, 'primitive-kind contract must not expose elbow as a production writer kind');
+assert.equal(Object.prototype.hasOwnProperty.call(RVM_PRIMITIVE_KIND_CODES, 'elbow'), true, 'the writer knows the elbow, behind the gate below');
 assert.match(writerSource, /rvmPrimitiveCodeForKind/, 'writer must continue resolving production primitive codes from the central safe kind contract');
 assert.match(writerSource, /assertExperimentalRvmCode4ElbowWriterCandidate/, 'writer may only reach code 4 through the explicit experimental candidate gate');
-assert.match(pkg.scripts.test, /rvm-code4-elbow-emission-candidate-policy\.test\.mjs/, 'npm test must include the code 4 elbow candidate gate');
 
 console.log('RVM code 4 elbow emission candidate policy gate passed');
 

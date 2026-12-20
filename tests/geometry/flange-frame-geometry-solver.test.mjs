@@ -24,6 +24,8 @@ delete flange.placement;
 delete flange.flangeEvidence.startPosition;
 delete flange.flangeEvidence.endPosition;
 delete flange.flangeEvidence.center;
+delete flange.flangeEvidence.fromNode; // the nodes would place it too
+delete flange.flangeEvidence.toNode;
 const binding = auditCatalogueBinding(noPlacementGraph, state.catalogueItems);
 const resolved = resolvePlantGraphGeometry(noPlacementGraph, binding);
 const audit = buildGeometryResolutionAudit(noPlacementGraph, resolved, binding);

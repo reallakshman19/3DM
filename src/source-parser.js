@@ -1,10 +1,10 @@
-import { parseInputXml } from './parser.js?v=bust-cache-4';
-import { looksLikeNativeUxmlXml, stripLeadingBom } from './uxml-native-xml.js?v=bust-cache-7-uxml';
-import { isUxmlDocument, parseUxmlText, unwrapUxmlDocument } from './uxml-parser.js?v=bust-cache-7-uxml';
+import { parseInputXml } from './parser.js';
+import { looksLikeNativeUxmlXml, stripLeadingBom } from './uxml-native-xml.js';
+import { isUxmlDocument, parseUxmlText, unwrapUxmlDocument } from './uxml-parser.js';
 import {
   looksLikeStagedJsonSource,
   parseStagedJsonSourceContract
-} from './stagedjson-source-contract.js?v=bust-cache-4';
+} from './stagedjson-source-contract.js';
 
 export function detectSourceType(text, filename = '') {
   const name = String(filename || '').trim().toLowerCase();

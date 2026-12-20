@@ -2,7 +2,7 @@ import {
   ALLOWED_RVM_PRIMITIVE_KINDS,
   isRvmPrimitiveKindSupported,
   rvmPrimitiveKindCompatibilityReport
-} from './rvm-primitive-kind-contract.js?v=bust-cache-4';
+} from './rvm-primitive-kind-contract.js';
 
 /**
  * Validates the renderer-neutral export tree before Navisworks RVM/ATT serialization.

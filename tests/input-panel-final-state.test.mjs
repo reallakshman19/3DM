@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { managedStageUiSource } from './managed-stage-ui-source.mjs';
 
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const staticShellCss = readFileSync(new URL('../src/static-shell-performance.css', import.meta.url), 'utf8');
 const inputController = readFileSync(new URL('../src/static-input-always-visible-controller.js', import.meta.url), 'utf8');
-const managedStageJsonUi = readFileSync(new URL('../src/managed-stage-json-ui-controller.js', import.meta.url), 'utf8');
+const managedStageJsonUi = managedStageUiSource;
 const appLoader = readFileSync(new URL('../src/app-loader.js', import.meta.url), 'utf8');
 const collapseController = readFileSync(new URL('../src/static-input-conversion-collapse-controller.js', import.meta.url), 'utf8');
 const bootstrap = readFileSync(new URL('../src/safe-ui-bootstrap.js', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 const inputIndex = index.indexOf('data-section="input"');
 const supportIndex = index.indexOf('data-section="support-mapping"');
@@ -22,9 +22,9 @@ assert.match(index, /class="panel-section input-root-card[^"]*"[^>]*data-section
 assert.doesNotMatch(index, /class="panel-section workflow-card[^"]*"[^>]*data-section="input"/, 'INPUT must not remain in the workflow-card collapse path');
 assert.match(index, /id="inputFileStatus"[\s\S]*No file chosen/);
 assert.match(index, /id="xmlFile"/);
-assert.match(index, /id="loadUnifiedModelFileBtn"[\s\S]*Import stagedJson/);
+assert.match(index, /id="xmlFile"[\s\S]*Choose UXML or StagedJSON/);
 assert.match(index, /id="loadSampleBtn"[\s\S]*Load BM_CII stagedJson/);
-assert.match(index, /id="clearBtn"[\s\S]*Clear All/);
+assert.match(index, /id="loadUxmlSampleBtn"[\s\S]*Mock UXML/);
 assert.match(index, /data-owner="source-html"/);
 assert.doesNotMatch(index, /Choose InputXML|Load InputXML|from InputXML/);
 
@@ -36,14 +36,15 @@ assert.match(staticShellCss, /input-root-card\[data-section="input"\][\s\S]*file
 assert.match(staticShellCss, /input-root-card\[data-section="input"\][\s\S]*input-primary-actions[\s\S]*display:\s*flex\s*!important/);
 assert.match(staticShellCss, /conversion-options-compat-root\s*\{\s*display:\s*none\s*!important/);
 
-assert.match(inputController, /const VERSION = 'input-persistent-root-card-20260629-c'/);
+assert.match(inputController, /const VERSION = 'input-persistent-root-card-20260628'/);
 assert.match(inputController, /dataset\.inputRoot = 'persistent'/);
 assert.match(inputController, /classList\.remove\('workflow-card'/);
 assert.match(inputController, /inputIsNotWorkflowCard:/);
 assert.match(inputController, /layoutOwner: section\?\.dataset\.layoutOwner \|\| 'source-html-static-css-persistent-root'/);
-assert.match(inputController, /ensureButton\(actions, 'loadUnifiedModelFileBtn'/);
-assert.match(inputController, /ensureButton\(actions, 'loadSampleBtn'/);
-assert.match(inputController, /ensureButton\(actions, 'clearBtn'/);
+assert.match(inputController, /loadUnifiedModelFileBtn/);
+assert.match(inputController, /document\.getElementById\('loadSampleBtn'\)/);
+assert.match(inputController, /document\.getElementById\('loadUxmlSampleBtn'\)/);
+assert.match(inputController, /clearBtn/);
 assert.doesNotMatch(inputController, /new\s+MutationObserver|setInterval\(/);
 assert.doesNotMatch(inputController, /document\.createElement\(['"]style['"]\)|style\.textContent|appendChild\(style\)/);
 assert.doesNotMatch(inputController, /Choose InputXML|Load InputXML|from InputXML/);
@@ -55,8 +56,7 @@ assert.match(appLoader, /import\(MANAGED_STAGE_JSON_UI_MODULE_URL\)[\s\S]*import
 assert.doesNotMatch(bootstrap, /early static shell source parity/);
 assert.doesNotMatch(collapseController, /sections\s*\[\s*1\s*\]/);
 assert.match(collapseController, /setSectionExpanded\('conversion', false\)/);
-assert.match(bootstrap, /input-persistent-root-card-20260629-c/);
+assert.match(bootstrap, /SAFE_UI_VERSION = 'input-persistent-root-card-20260628'/);
 assert.match(bootstrap, /static-input-always-visible-controller\.js\?v=\$\{SAFE_UI_VERSION\}/);
-assert.match(pkg.scripts.test, /input-panel-final-state\.test\.mjs/);
 
 console.log('input panel persistent root-card final-state gate passed');

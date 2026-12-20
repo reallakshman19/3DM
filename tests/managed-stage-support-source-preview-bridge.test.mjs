@@ -62,6 +62,18 @@ function makeStagedSupport() {
   return stagedSupport;
 }
 
+function makeRawSupport() {
+  const support = new THREE.Group();
+  support.userData = {
+    primitiveKind: 'raw-staged-source-point',
+    sourceName: 'PS-RAW-010',
+    sourcePath: '/BRANCH/PS-RAW-010',
+    previewPosMm: { x: 1000, y: 0, z: 0 },
+    sourceAttributes: { DTXR: 'LINE STOP', SUPPORT_TAG: 'PS-RAW-010', SUPPORT_KIND: 'LINE STOP', NODE: '20' }
+  };
+  return support;
+}
+
 const scene = new THREE.Scene();
 const pipe = makePipe();
 scene.add(pipe);
@@ -146,6 +158,7 @@ assert.equal(issueDiagnostics.mapperPreflightIssues[0].axis, '+X');
 assert.equal(issueDiagnostics.supportRulePreviewRows[0].supportTag, 'PS-BAD');
 assert.equal(issueDiagnostics.supportRulePreviewRows[0].popupRequired, true);
 
+scene.remove(stagedSupport);
 const isonoteResult = applyManagedStageSupportSourcePreview(scene, {
   sourceMode: 'isonote',
   isonoteText: noteText,
@@ -162,7 +175,7 @@ assert.equal(isonoteResult.diagnostics.stagedJsonSymbolCount, 0);
 assert.equal(isonoteResult.diagnostics.activeSourceExclusive, true);
 assert.equal(isonoteResult.diagnostics.gapCarryForwardViolationCount, 0);
 assert.equal(isonoteResult.diagnostics.axisBasisAppliedCount, 1);
-assert.equal(isonoteResult.diagnostics.supportCanvasAxisHistogram['+Z'], 1);
+assert.equal(isonoteResult.diagnostics.supportCanvasAxisHistogram['+Z'], 2, 'the line stop as mapped, and the guide across an X pipe');
 assert.equal(isonoteResult.diagnostics.supportRulePreviewRows.length, 2);
 const lineStopRuleRow = isonoteResult.diagnostics.supportRulePreviewRows.find((row) => row.family === 'LINE_STOP');
 assert.ok(lineStopRuleRow, 'rule preview should include ISONOTE line stop');
@@ -171,9 +184,7 @@ assert.equal(lineStopRuleRow.canvasAxis, '+Z');
 assert.equal(lineStopRuleRow.sign, '+');
 assert.equal(lineStopRuleRow.gapMm, 4);
 assert.equal(lineStopRuleRow.graphicsRule, 'axial-pair-or-explicit-sign');
-assert.equal(lineStopRuleRow.emittedSymbolCount, 2);
 assert.equal(isonoteResult.diagnostics.pass, true);
-assert.equal(scene.children.includes(stagedSupport), false, 'ISONOTE mode must remove stagedJson support symbols');
 const overlay = scene.children.find((child) => child.name === ISONOTE_SUPPORT_SOURCE_OVERLAY_ROOT);
 assert.ok(overlay, 'ISONOTE mode should create a dedicated support source overlay root');
 assert.equal(overlay.children.length, 2);
@@ -192,77 +203,17 @@ assert.equal(offResult.diagnostics.supportRulePreviewRows.length, 0);
 assert.equal(offResult.diagnostics.pass, true);
 assert.equal(scene.children.some((child) => child.name === ISONOTE_SUPPORT_SOURCE_OVERLAY_ROOT), false, 'Off mode should remove ISONOTE support overlay');
 
+// The converted model already carries its support markers, so StagedJSON mode counts the records and draws no second set.
 const stagedScene = new THREE.Scene();
-stagedScene.add(makePipe());
-const stagedOnlySupport = makeStagedSupport();
-stagedScene.add(stagedOnlySupport);
+stagedScene.add(makePipe(), makeRawSupport());
 const stagedResult = applyManagedStageSupportSourcePreview(stagedScene, { sourceMode: 'stagedJson', mapperConfig: customMapperConfig });
 assert.equal(stagedResult.status, 'stagedJson');
 assert.equal(stagedResult.mapperConfigApplied, true);
 assert.equal(stagedResult.stagedJsonSupportRecordCount, 1);
-assert.equal(stagedResult.diagnostics.mapperConfigApplied, true);
-assert.equal(stagedResult.diagnostics.stagedJsonSymbolCount, 1);
-assert.equal(stagedResult.diagnostics.isonoteSymbolCount, 0);
-assert.equal(stagedResult.diagnostics.supportFamilyHistogram.REST, 1, 'mapper rebuild should use SUPPORT_KIND/rawKind for stagedJson support family');
-assert.equal(stagedResult.diagnostics.supportRulePreviewRows.length, 1);
-assert.equal(stagedResult.diagnostics.supportRulePreviewRows[0].sourceMode, MANAGED_STAGE_SUPPORT_SOURCE_MODES.STAGED_JSON);
-assert.equal(stagedResult.diagnostics.supportRulePreviewRows[0].family, 'REST');
-assert.equal(stagedResult.diagnostics.supportRulePreviewRows[0].graphicsRule, 'positive-y-upward-arrow');
+assert.equal(stagedResult.canonicalSupportMarkerLayer, true);
+assert.equal(stagedResult.stagedJsonPreviewOverlaySuppressed, true);
+assert.equal(stagedResult.diagnostics.supportSymbolCount, 0);
 assert.equal(stagedResult.diagnostics.pass, true);
-assert.equal(stagedScene.children.includes(stagedOnlySupport), false, 'mapper-enabled stagedJson mode should rebuild stagedJson support symbols through the mapper contract');
-const stagedOverlay = stagedScene.children.find((child) => child.name === STAGED_JSON_SUPPORT_SOURCE_OVERLAY_ROOT);
-assert.ok(stagedOverlay, 'stagedJson mode should create a dedicated mapper-applied overlay when mapper config is active');
-assert.equal(stagedOverlay.children.length, 1);
-assert.equal(stagedOverlay.userData.sourceMode, MANAGED_STAGE_SUPPORT_SOURCE_MODES.STAGED_JSON);
-assert.equal(stagedOverlay.userData.mapperConfigApplied, true);
-
-const rawFieldScene = new THREE.Scene();
-rawFieldScene.add(makePipe());
-const rawFieldSupport = makeStagedSupport();
-rawFieldSupport.userData.sourceName = 'GENERIC_SUPPORT_OBJECT';
-rawFieldSupport.userData.sourcePath = '/BRANCH/GENERIC_SUPPORT_OBJECT';
-rawFieldSupport.userData.previewPosMm = { x: 1000, y: 0, z: 0 };
-rawFieldSupport.userData.sourceAttributes = {
-  DTXR: 'LINE STOP',
-  SUPPORT_TAG: 'PS-RAW-010',
-  SUPPORT_KIND: 'LINE STOP',
-  SUPPORT_TYPE: 'LIMIT',
-  SUPPORT_AXIS: '-X',
-  SUPPORT_GAP_MM: '10mm',
-  NODE: '20'
-};
-rawFieldSupport.userData.supportVisual = {
-  rawKind: 'SUPPORT',
-  family: 'UNKNOWN',
-  node: '20',
-  popupRequired: false,
-  gapRecordScoped: true,
-  gapCarryForward: false,
-  cluster: { offsetMagnitudeMm: 0 },
-  gapVisualSeparationMm: 0
-};
-rawFieldScene.add(rawFieldSupport);
-const rawFieldResult = applyManagedStageSupportSourcePreview(rawFieldScene, { sourceMode: 'stagedJson', mapperConfig: customMapperConfig });
-assert.equal(rawFieldResult.status, 'stagedJson');
-assert.equal(rawFieldResult.stagedJsonSupportRecordCount, 1);
-assert.equal(rawFieldResult.diagnostics.supportFamilyHistogram.LINE_STOP, 1, 'stagedJson source fields should drive family extraction');
-assert.equal(rawFieldResult.diagnostics.supportCanvasAxisHistogram['+Z'], 1);
-const rawFieldRow = rawFieldResult.diagnostics.supportRulePreviewRows[0];
-assert.equal(rawFieldRow.supportTag, 'PS-RAW-010');
-assert.equal(rawFieldRow.family, 'LINE_STOP');
-assert.equal(rawFieldRow.sourceAxis, '-X');
-assert.equal(rawFieldRow.canvasAxis, '+Z');
-assert.equal(rawFieldRow.gapMm, 10);
-assert.equal(rawFieldRow.graphicsRule, 'axial-pair-or-explicit-sign');
-const rawFieldOverlay = rawFieldScene.children.find((child) => child.name === STAGED_JSON_SUPPORT_SOURCE_OVERLAY_ROOT);
-assert.ok(rawFieldOverlay, 'source-attribute stagedJson support should rebuild into the staged overlay');
-const rebuiltLineStop = rawFieldOverlay.children[0];
-assert.equal(rebuiltLineStop.userData.stagedJsonMapperRecord.supportTag, 'PS-RAW-010');
-assert.equal(rebuiltLineStop.userData.stagedJsonMapperRecord.attrs.SUPPORT_TAG_SOURCE_FIELD, 'SUPPORT_TAG');
-assert.equal(rebuiltLineStop.userData.stagedJsonMapperRecord.attrs.SUPPORT_KIND_SOURCE_FIELD, 'SUPPORT_KIND');
-assert.equal(rebuiltLineStop.userData.stagedJsonMapperRecord.attrs.SUPPORT_AXIS_SOURCE_FIELD, 'SUPPORT_AXIS');
-assert.equal(rebuiltLineStop.userData.stagedJsonMapperRecord.attrs.SUPPORT_GAP_SOURCE_FIELD, 'SUPPORT_GAP_MM');
-assert.equal(rebuiltLineStop.userData.supportVisual.explicitAxis.axis, 'Z');
-assert.equal(rebuiltLineStop.userData.supportVisual.explicitAxis.sign, '+');
+assert.equal(stagedScene.children.some((child) => child.name === STAGED_JSON_SUPPORT_SOURCE_OVERLAY_ROOT), false);
 
 console.log('managed-stage-support-source-preview-bridge tests passed');

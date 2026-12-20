@@ -1,4 +1,4 @@
-import { MANAGED_STAGE_SUPPORT_SOURCE_MODES } from './managed-stage-support-mapper-config.js?v=bust-cache-4';
+import { MANAGED_STAGE_SUPPORT_SOURCE_MODES } from './managed-stage-support-mapper-config.js';
 
 export const MANAGED_STAGE_SUPPORT_BASIS_CONTRACT_SCHEMA = 'ManagedStageSupportBasisContract.v3';
 

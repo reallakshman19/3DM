@@ -1,5 +1,5 @@
-import { buildEndpointLockedCylinderPrimitive } from './rvm-cylinder-primitive-builder.js?v=bust-cache-4';
-import { resolveManagedStageSupportVisual } from './managed-stage-support-visual-resolver.js?v=bust-cache-4';
+import { buildEndpointLockedCylinderPrimitive } from './rvm-cylinder-primitive-builder.js';
+import { resolveManagedStageSupportVisual } from './managed-stage-support-visual-resolver.js';
 
 const SUPPORT_MATERIAL_ID = 9;
 const EPS_MM = 0.001;

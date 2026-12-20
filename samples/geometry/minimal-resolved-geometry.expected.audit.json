@@ -7,6 +7,7 @@
   "unresolvedGeometryCount": 1,
   "resolvedStraightPipeCount": 1,
   "resolvedBendArcCount": 0,
+  "resolvedSourceBendChordCount": 0,
   "resolvedFlangeFrameCount": 0,
   "catalogueFrameResolvedCount": 1,
   "blockedUnresolvedComponentCount": 1,

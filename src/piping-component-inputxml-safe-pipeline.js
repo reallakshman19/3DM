@@ -2,7 +2,7 @@ import {
   buildPipingContractPipeline as buildBasePipingContractPipeline,
   buildRenderInstructions,
   createFallbackLegacyContract
-} from './piping-component-layer.js?v=bust-cache-4';
+} from './piping-component-layer.js';
 
 export const INPUTXML_SAFE_PIPELINE_SCHEMA = 'InputXmlSafePipingContractPipeline.v1';
 

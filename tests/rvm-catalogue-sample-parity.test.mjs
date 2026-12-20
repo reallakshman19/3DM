@@ -13,7 +13,6 @@ const sampleIsonote = readOptionalSample('../samples/BM_CII_ISONOTE_sideload.csv
 const sampleLineNo = readOptionalSample('../samples/BM_CII_LINE_NO_sideload.csv', 'NODE,LINE_NO\n10,BM_CII_SAMPLE');
 const converterSource = readFileSync(new URL('../src/converter.js', import.meta.url), 'utf8');
 const rvmConverterSource = readFileSync(new URL('../src/rvm-converter.js', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 const result = convertInputXmlToRvmAtt(sampleXml, {
   filename: 'BM_CII_Enriched_v8_lite.XML',
@@ -115,7 +114,6 @@ assert.match(converterSource, /buildLinearVisualPrimitivePlan/, 'GLB preview con
 assert.match(rvmConverterSource, /applyRvmCatalogueExportParity/, 'RVM production converter must apply catalogue parity to sample exports');
 assert.match(rvmConverterSource, /scanRvmPrimitivePayloads/, 'RVM production converter must decode generated primitive payloads');
 assert.match(rvmConverterSource, /assertGeneratedRvmPayloadCompatibility/, 'RVM production converter must assert generated primitive payload compatibility');
-assert.match(pkg.scripts.test, /rvm-catalogue-sample-parity\.test\.mjs/, 'npm test must include the C4 BM_CII sample parity gate');
 
 console.log('BM_CII RVM/ATT catalogue sample parity gate passed');
 

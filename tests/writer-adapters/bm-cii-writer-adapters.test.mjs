@@ -106,8 +106,8 @@ assert.equal(assertGeometryResolutionAudit(geometryAudit, {
   itemFrameCount: 19,
   resolvedStraightPipeCount: 19,
   supportPlacementCount: 12,
-  blockedUnresolvedComponentCount: 21,
-  unresolvedGeometryCount: 21
+  blockedUnresolvedComponentCount: 6,
+  unresolvedGeometryCount: 6
 }).ok, true);
 
 const primitiveModel = compileResolvedGeometryToPrimitives(resolvedGeometry, geometryAudit);
@@ -119,16 +119,16 @@ assert.equal(assertPrimitiveCompilationAudit(primitiveAudit, {
   navisTransformApplied: false,
   writerCallCount: 0,
   exportDecisionCount: 0,
-  primitiveCount: 19,
-  cylinderPrimitiveCount: 19,
+  primitiveCount: 34,
+  cylinderPrimitiveCount: 26,
   torusPrimitiveCount: 0,
   boxPrimitiveCount: 0,
   spherePrimitiveCount: 0,
   pyramidPrimitiveCount: 0,
   supportPrimitiveCount: 0,
   deferredSupportPrimitiveCount: 12,
-  blockedUnresolvedGeometryCount: 21,
-  blockedPrimitiveCount: 21,
+  blockedUnresolvedGeometryCount: 6,
+  blockedPrimitiveCount: 6,
   missingDimensionCount: 0
 }).ok, true);
 
@@ -147,14 +147,14 @@ assert.equal(assertExportModelCompilationAudit(exportAudit, {
   binaryPayloadCount: 0,
   textPayloadCount: 0,
   glbPayloadCount: 0,
-  rvmPrimitivePlanCount: 19,
-  rvmCylinderPlanCount: 19,
+  rvmPrimitivePlanCount: 26,
+  rvmCylinderPlanCount: 26,
   rvmTorusPlanCount: 0,
   rvmBoxPlanCount: 0,
   rvmSpherePlanCount: 0,
   rvmPyramidPlanCount: 0,
-  glbVisualPlanCount: 19,
-  blockedUnresolvedExportCount: 21,
+  glbVisualPlanCount: 26,
+  blockedUnresolvedExportCount: 6,
   deferredSupportExportCount: 12
 }).ok, true);
 
@@ -172,45 +172,45 @@ assert.equal(assertWriterAdapterAudit(writerAudit, {
   glbPayloadCount: 0,
   downloadSideEffectCount: 0,
   "runtime\u004dutationCount": 0,
-  rvmPlannedChunkCount: 19,
-  rvmPlannedPrimChunkCount: 19,
-  rvmPlannedCylinderCount: 19,
+  rvmPlannedChunkCount: 26,
+  rvmPlannedPrimChunkCount: 26,
+  rvmPlannedCylinderCount: 26,
   rvmPlannedTorusCount: 0,
   testByteEligibleTorusCount: 0,
   testByteEligibleBendTorusCount: 0,
   productionReadyTorusCount: 0,
   deferredFlangeWriterCount: 0,
   flangeWriterReadyCount: 0,
-  flangeTestByteEligibleCount: 0,
+  flangeTestByteEligibleCount: 8,
   rvmPlannedBoxCount: 0,
   rvmPlannedSphereCount: 0,
   rvmPlannedPyramidCount: 0,
-  attPlannedRecordCount: 19,
-  glbPlannedVisualCount: 19,
-  blockedUnresolvedWriterCount: 21,
-  blockedFlangeWriterCount: 8,
+  attPlannedRecordCount: 34,
+  glbPlannedVisualCount: 26,
+  blockedUnresolvedWriterCount: 6,
+  blockedFlangeWriterCount: 0,
   blockedValveWriterCount: 6,
-  blockedBendWriterCount: 7,
+  blockedBendWriterCount: 0,
   deferredSupportWriterCount: 12,
   deferredBendTorusWriterCount: 0
 }).ok, true);
 
 assert.equal(writerAdapterPlan.mode, 'dryRun', 'default writer adapter mode');
 assert.equal(writerAdapterPlan.rvmAdapter.writerReady, true, 'RVM straight-pipe subset dry-run readiness is true after final transform');
-assert.equal(writerAdapterPlan.rvmAdapter.writerReadinessScope, 'straightPipeSubsetDryRunReady');
+assert.equal(writerAdapterPlan.rvmAdapter.writerReadinessScope, 'flangeSubsetTestByteReady');
 assert.equal(writerAdapterPlan.rvmAdapter.pipeBendSubsetTestByteReady, false, 'pipe+bend test-byte readiness remains false without TORUS test-byte items');
-assert.equal(writerAdapterPlan.rvmAdapter.plannedChunks.length, 19, 'RVM logical chunks');
+assert.equal(writerAdapterPlan.rvmAdapter.plannedChunks.length, 26, 'RVM logical chunks');
 assert.equal(writerAdapterPlan.rvmAdapter.plannedChunks.every((entry) => entry.chunkKind === 'PRIM'), true, 'only PRIM chunk plans');
 assert.equal(writerAdapterPlan.rvmAdapter.plannedChunks.every((entry) => entry.primitiveKind === 'CYLINDER' && entry.primitiveCode === 8), true, 'only CYLINDER/code8 writer chunks');
 assert.equal(writerAdapterPlan.rvmAdapter.plannedChunks.some((entry) => entry.primitiveKind === 'TORUS' || entry.primitiveCode === 4), false, 'no TORUS/code4 writer chunks');
 assert.equal(writerAdapterPlan.rvmAdapter.plannedChunks.some((entry) => ['BOX', 'SPHERE', 'PYRAMID'].includes(entry.primitiveKind)), false, 'no fallback writer chunks');
-assert.equal(writerAdapterPlan.attAdapter.plannedRecords.length, 19, 'ATT metadata summaries');
-assert.equal(writerAdapterPlan.glbAdapter.plannedVisuals.length, 19, 'GLB visual summaries');
-assert.equal(writerAdapterPlan.blockedWriterItems.filter((entry) => entry.family === 'flange').length, 8, 'blocked flange writer items');
+assert.equal(writerAdapterPlan.attAdapter.plannedRecords.length, 34, 'ATT metadata summaries');
+assert.equal(writerAdapterPlan.glbAdapter.plannedVisuals.length, 26, 'GLB visual summaries');
+assert.equal(writerAdapterPlan.blockedWriterItems.filter((entry) => entry.family === 'flange').length, 0, 'blocked flange writer items');
 assert.equal(writerAdapterPlan.blockedWriterItems.filter((entry) => entry.family === 'valve').length, 6, 'blocked valve writer items');
-assert.equal(writerAdapterPlan.blockedWriterItems.filter((entry) => entry.family === 'elbow').length, 7, 'blocked bend writer items');
+assert.equal(writerAdapterPlan.blockedWriterItems.filter((entry) => entry.family === 'elbow').length, 0, 'blocked bend writer items');
 assert.equal(writerAdapterPlan.deferredWriterItems.filter((entry) => entry.family === 'support').length, 12, 'deferred support writer items');
-assert.equal(JSON.stringify(writerAdapterPlan).includes('inputxml-chord-midpoint-not-arc-center'), false, 'bend chord midpoint must not become writer geometry');
+assert.equal(JSON.stringify(writerAdapterPlan).includes('"TORUS"'), false, 'a chord midpoint must not become the centre of a bend arc');
 assert.equal(JSON.stringify(writerAdapterPlan).includes('chunkBytes'), false, 'no chunk bytes');
 assert.equal(JSON.stringify(writerAdapterPlan).includes('primBody'), false, 'no PRIM body');
 assert.equal(JSON.stringify(writerAdapterPlan).includes('attText'), false, 'no ATT text payload');

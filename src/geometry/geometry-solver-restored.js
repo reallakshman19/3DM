@@ -113,7 +113,7 @@ function bendArcFrame(item, binding, nodesById, routesByToNode, routesByFromNode
   return compact({ frameId: `BEND-FRAME-${item.id}`, itemId: item.id, routeId: item.route, family: 'elbow', type: binding.type || item.type, geometryKind: 'bendArcFrame.v1', geometryStatus: 'resolved', resolver: 'catalogueBackedBendArcGeometry.v1', basis: 'authoring', startPoint, endPoint, center, normal, startTangent, endTangent, bendAngleDeg, sweepAngleDeg: bendAngleDeg, majorRadiusMm, tubeRadiusMm, catalogueItemId: binding.catalogueItemId, catalogueRef: binding.catalogueRef || binding.catalogueItemKey, sourceRef: item.sourceRef, evidence: { arcCenterSource: centerSource, centerSource, normalSource: centerSource, tangentSource, rejectedCenterEstimateSource: evidence.centerEstimateSource, chordMidpointRejected: evidence.centerEstimateSource === 'inputxml-chord-midpoint-not-arc-center' } });
 }
 // Phase fix: flangeFrame supplies required metadata defaults for derived-catalogue flanges
-// (AML-78 FLAN records lack flangeType/facing/rating/connectionType/faceThicknessMm)
+// (CAESAR II FLAN records lack flangeType/facing/rating/connectionType/faceThicknessMm)
 function flangeFrame(item, binding, nodesById, routeFrameById, routesByToNode, routesByFromNode) {
   const evidence = item.flangeEvidence || {};
   const dims = { ...(binding.catalogueDimensions || {}), ...(item.dimensions || {}) };

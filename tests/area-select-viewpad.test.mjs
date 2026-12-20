@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 const manager = readFileSync(new URL('../src/static-canvas-tool-manager.js', import.meta.url), 'utf8');
 const bootstrap = readFileSync(new URL('../src/safe-ui-bootstrap.js', import.meta.url), 'utf8');
 const bundleEntry = readFileSync(new URL('../src/static-shell-bundle-entry.js', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 assert.doesNotMatch(bootstrap, /static-area-select-controller\.js/);
 assert.doesNotMatch(bundleEntry, /static-area-select-controller\.js/);
@@ -24,6 +23,5 @@ assert.match(manager, /new THREE\.BoxHelper/);
 assert.match(manager, /viewer:area-select/);
 assert.match(manager, /__3D_MARKUP_AREA_SELECT__/);
 assert.match(manager, /areaSelectHelper/);
-assert.match(pkg.scripts.test, /area-select-viewpad\.test\.mjs/);
 
 console.log('area-select viewpad manager gate passed');

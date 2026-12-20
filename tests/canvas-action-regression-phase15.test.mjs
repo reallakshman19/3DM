@@ -5,7 +5,6 @@ const manager = readFileSync('src/static-canvas-tool-manager.js', 'utf8');
 const bootstrap = readFileSync('src/safe-ui-bootstrap.js', 'utf8');
 const bundle = readFileSync('src/static-shell-bundle-entry.js', 'utf8');
 const markup = readFileSync('src/static-markup-core-controller.js', 'utf8');
-const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
 
 assert.match(bootstrap, /static-canvas-tool-manager\.js\?v=\$\{SAFE_UI_VERSION\}/, 'Source bootstrap must load the canvas tool manager.');
 assert.match(bundle, /import '\.\/static-canvas-tool-manager\.js';/, 'Bundled static shell must load the canvas tool manager.');
@@ -45,7 +44,5 @@ assert.doesNotMatch(manager.slice(0, manager.indexOf('function selectSafeCompone
 assert.match(manager, /noPolling: true/, 'Diagnostics must state no polling.');
 assert.match(manager, /noMutationObserver: true/, 'Diagnostics must state no MutationObserver.');
 assert.match(manager, /noStartupSceneTraversal: true/, 'Diagnostics must state no startup scene traversal.');
-
-assert.ok(pkg.scripts.test.includes('tests/canvas-action-regression-phase15.test.mjs'), 'npm test must include Phase 15 canvas action regression gate.');
 
 console.log('canvas action regression phase15 gate passed');

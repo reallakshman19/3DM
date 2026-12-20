@@ -32,7 +32,9 @@ const fixture = createBmCiiManagedStageFixture();
 const bendRecords = fixture.hierarchy[0].children.filter((record) => record.attributes?.DTXR === 'BEND');
 assert.equal(bendRecords.length, 7);
 const bendPrimitives = bendRecords.map((record, index) => {
-  const [primitive] = planManagedStagePrimitives(record, { elementIndex: index });
+  // These bends run from node to node, longer than their radius allows: by default they stay a straight route.
+  assert.equal(planManagedStagePrimitives(record, { elementIndex: index })[0].kind, 'cylinder');
+  const [primitive] = planManagedStagePrimitives(record, { elementIndex: index, allowCode4BendRadiusInflation: true });
   return primitive;
 });
 assert.equal(bendPrimitives.length, 7);

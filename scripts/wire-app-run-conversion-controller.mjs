@@ -7,7 +7,8 @@ export const APP_DELEGATE_CODEMOD_SCHEMA = 'AppRunConversionDelegateCodemod.v1';
 
 const IMPORT_BLOCK = `import { convertInputXmlToGlb } from './converter.js?v=professional-viewer-3';\nimport { convertInputXmlToRvmAtt } from './rvm-converter.js?v=professional-viewer-3';\nimport { createRvmPreviewScene } from './rvm-preview.js?v=professional-viewer-3';`;
 
-const DELEGATE_IMPORT = `import { runAppConversionController } from './app-run-conversion-controller.js?v=professional-viewer-3';`;
+const DELEGATE_IMPORT = `import { runAppConversionController } from './app-run-conversion-controller.js';`;
+const DELEGATE_IMPORT_PATTERN = /import\s*\{\s*runAppConversionController\s*\}\s*from\s*['"]\.\/app-run-conversion-controller\.js(?:\?v=[^'"]+)?['"];/;
 
 const LEGACY_RUN_CONVERSION_BODY = `async function runConversion() {
   try {
@@ -80,19 +81,20 @@ export function transformAppJsDelegate(source) {
   }
 
   let output = source;
+  const normalized = output.replace(/\r\n/g, '\n');
   const changes = [];
 
-  if (output.includes(IMPORT_BLOCK)) {
-    output = output.replace(IMPORT_BLOCK, DELEGATE_IMPORT);
+  if (normalized.includes(IMPORT_BLOCK)) {
+    output = normalized.replace(IMPORT_BLOCK, DELEGATE_IMPORT);
     changes.push('replace-direct-conversion-imports');
-  } else if (!output.includes(DELEGATE_IMPORT)) {
+  } else if (!DELEGATE_IMPORT_PATTERN.test(normalized)) {
     throw new Error('Could not find legacy conversion import block or delegate import');
   }
 
-  if (output.includes(LEGACY_RUN_CONVERSION_BODY)) {
-    output = output.replace(LEGACY_RUN_CONVERSION_BODY, DELEGATED_RUN_CONVERSION_BODY);
+  if (normalized.includes(LEGACY_RUN_CONVERSION_BODY)) {
+    output = (changes.length ? output : normalized).replace(LEGACY_RUN_CONVERSION_BODY, DELEGATED_RUN_CONVERSION_BODY);
     changes.push('delegate-runConversion');
-  } else if (!output.includes(DELEGATED_RUN_CONVERSION_BODY)) {
+  } else if (!normalized.includes(DELEGATED_RUN_CONVERSION_BODY)) {
     throw new Error('Could not find legacy runConversion body or delegated runConversion body');
   }
 
@@ -105,7 +107,7 @@ export function transformAppJsDelegate(source) {
 }
 
 export function assertDelegatedAppJs(source) {
-  if (!source.includes(DELEGATE_IMPORT)) throw new Error('app.js must import runAppConversionController');
+  if (!DELEGATE_IMPORT_PATTERN.test(source)) throw new Error('app.js must import runAppConversionController');
   if (!source.includes('await runAppConversionController({')) throw new Error('runConversion must delegate to runAppConversionController');
   if (source.includes("import { convertInputXmlToGlb } from './converter.js")) throw new Error('app.js must not import convertInputXmlToGlb directly');
   if (source.includes("import { convertInputXmlToRvmAtt } from './rvm-converter.js")) throw new Error('app.js must not import convertInputXmlToRvmAtt directly');

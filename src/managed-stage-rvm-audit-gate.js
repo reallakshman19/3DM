@@ -1,12 +1,17 @@
-const FORBIDDEN_CODES = Object.freeze([2, 5, 6, 11]);
-const ALLOWED_CODES = Object.freeze([1, 4, 7, 8, 9]);
-const SUPPORT_ALLOWED_CODES = Object.freeze([8, 9]);
+import { SUPPORT_OVERLAY_PRIMITIVE_CODES } from './managed-stage-rvm-stitch-manifest.js';
+
+const FORBIDDEN_CODES = Object.freeze([5, 6, 11]);
+const ALLOWED_CODES = Object.freeze([1, 2, 4, 7, 8, 9]);
 const SUPPORT_FORBIDDEN_CODES = Object.freeze([1, 5, 6, 7, 11]);
 const DEFAULT_GAP_TOLERANCE_MM = 0.001;
-const DEFAULT_SUPPORT_MAX_GLYPH_EXTENT_MM = 100;
-const DEFAULT_SUPPORT_MAX_CLUSTER_OFFSET_MM = 30;
-const DEFAULT_SUPPORT_MAX_PRIMITIVE_SPAN_MM = 60;
-const DEFAULT_SUPPORT_MAX_BAR_RADIUS_MM = 3;
+const FIXED_SIZE_SUPPORT_LIMITS_MM = Object.freeze({
+  supportMaxGlyphExtentMm: 100,
+  supportMaxClusterOffsetMm: 30,
+  supportMaxPrimitiveSpanMm: 60,
+  supportMaxBarRadiusMm: 3
+});
+const SUPPORT_MAX_SPAN_RATIO = 1; // of the pipe diameter
+const SUPPORT_MAX_RADIUS_RATIO = 0.25;
 
 export function assertManagedStageRvmAuditGate(audit = {}, expectations = {}) {
   const issues = [];
@@ -35,6 +40,8 @@ export function assertManagedStageRvmAuditGate(audit = {}, expectations = {}) {
   for (const code of Object.keys(primitiveHistogram).map(Number)) {
     if (!ALLOWED_CODES.includes(code)) issues.push(`primitiveHistogram contains non-managed-stage primitive code ${code}`);
   }
+  const boxCount = primitiveHistogram[2] || 0;
+  if (boxCount) requireMax(boxCount, Number(supportExport.supportPrimitiveCodeHistogram?.[2] || 0), 'boxes (code 2), which only supports may use', issues);
   for (const code of FORBIDDEN_CODES) {
     if ((primitiveHistogram[code] || 0) !== 0) issues.push(`forbidden primitive code ${code} was emitted`);
   }
@@ -109,7 +116,7 @@ export function assertManagedStageRvmAuditGate(audit = {}, expectations = {}) {
     missingCode4PrimitiveCount: Number(explicitCode4BendInvariant.missingCode4PrimitiveCount || 0),
     allowedPrimitiveCodes: [...ALLOWED_CODES],
     forbiddenPrimitiveCodes: [...FORBIDDEN_CODES],
-    supportAllowedPrimitiveCodes: [...SUPPORT_ALLOWED_CODES],
+    supportAllowedPrimitiveCodes: [...SUPPORT_OVERLAY_PRIMITIVE_CODES],
     supportForbiddenCodes: [...SUPPORT_FORBIDDEN_CODES],
     supportForbiddenPrimitiveCodes: [...SUPPORT_FORBIDDEN_CODES],
     maxCenterlineGapMm: Number(topology.maxCenterlineGapMm || 0),
@@ -155,7 +162,7 @@ function assertSupportOverlayContract(supportExport = {}, stitchManifest = {}, e
   if (supportPrimitiveCount > 0) {
     requireEqual(sumHistogram(supportHistogram), supportPrimitiveCount, 'support primitive histogram sum', issues);
     for (const code of Object.keys(supportHistogram).map(Number)) {
-      if (!SUPPORT_ALLOWED_CODES.includes(code)) issues.push(`support overlay contains unsupported primitive code ${code}`);
+      if (!SUPPORT_OVERLAY_PRIMITIVE_CODES.includes(code)) issues.push(`support overlay contains unsupported primitive code ${code}`);
     }
     for (const code of SUPPORT_FORBIDDEN_CODES) {
       if ((supportHistogram[code] || 0) !== 0) issues.push(`support overlay emitted forbidden primitive code ${code}`);
@@ -164,10 +171,16 @@ function assertSupportOverlayContract(supportExport = {}, stitchManifest = {}, e
       requireEqual(stitchManifest.supportOverlayPrimitiveCount || 0, supportPrimitiveCount, 'support stitch/export primitive count', issues);
       compareHistogram(supportHistogram, manifestSupportHistogram, 'support primitive histogram vs stitch manifest', issues);
     }
-    requireMax(supportExport.supportMaxGlyphExtentMm, expectations.supportMaxGlyphExtentMm ?? DEFAULT_SUPPORT_MAX_GLYPH_EXTENT_MM, 'supportMaxGlyphExtentMm', issues);
-    requireMax(supportExport.supportMaxClusterOffsetMm, expectations.supportMaxClusterOffsetMm ?? DEFAULT_SUPPORT_MAX_CLUSTER_OFFSET_MM, 'supportMaxClusterOffsetMm', issues);
-    requireMax(supportExport.supportMaxPrimitiveSpanMm, expectations.supportMaxPrimitiveSpanMm ?? DEFAULT_SUPPORT_MAX_PRIMITIVE_SPAN_MM, 'supportMaxPrimitiveSpanMm', issues);
-    requireMax(supportExport.supportMaxBarRadiusMm, expectations.supportMaxBarRadiusMm ?? DEFAULT_SUPPORT_MAX_BAR_RADIUS_MM, 'supportMaxBarRadiusMm', issues);
+    // Markers drawn against the pipe size are limited against it; a fixed limit suits only the older fixed-size bars.
+    const scaled = supportExport.supportMaxSpanRatio !== undefined;
+    if (scaled) {
+      requireMax(supportExport.supportMaxSpanRatio, SUPPORT_MAX_SPAN_RATIO, 'supportMaxSpanRatio', issues);
+      requireMax(supportExport.supportMaxRadiusRatio, SUPPORT_MAX_RADIUS_RATIO, 'supportMaxRadiusRatio', issues);
+    }
+    for (const [field, fixedLimit] of Object.entries(FIXED_SIZE_SUPPORT_LIMITS_MM)) {
+      const limit = expectations[field] ?? (scaled ? null : fixedLimit);
+      if (limit !== null) requireMax(supportExport[field], limit, field, issues);
+    }
   }
 }
 

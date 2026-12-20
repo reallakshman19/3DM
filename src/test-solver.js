@@ -3,9 +3,9 @@ import { convertManagedStageJsonToPlantGraph } from './importers/managed-stage-t
 import { bindPlantGraphToCatalogue, auditCatalogueBinding } from './catalogue/catalogue-binder.js';
 import { resolvePlantGraphGeometry, buildGeometryResolutionAudit } from './geometry/geometry-solver.js';
 
-const rawData = JSON.parse(fs.readFileSync('C:/Users/reall/Downloads/AML-78-SYS-005-28-FEB-23_LATEST_INPUT_managed_stage (1).json', 'utf8'));
+const rawData = JSON.parse(fs.readFileSync(process.argv[2], 'utf8')); // a managed-stage JSON file
 
-const graph = convertManagedStageJsonToPlantGraph(rawData, { sourceName: 'AML-78', allowUnrecognizedCaesarTypes: true });
+const graph = convertManagedStageJsonToPlantGraph(rawData, { sourceName: 'managed-stage', allowUnrecognizedCaesarTypes: true });
 const catalogueItems = [];
 const bindings = bindPlantGraphToCatalogue(graph, catalogueItems, { allowDerivedCatalogueItems: true });
 const bindingAudit = auditCatalogueBinding(graph, bindings, { allowDerivedCatalogueItems: true });

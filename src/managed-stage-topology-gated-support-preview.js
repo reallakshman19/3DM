@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { mat } from './geometry.js?v=bust-cache-4';
-import { createManagedStageSupportPreviewObject } from './managed-stage-support-visual-resolver.js?v=bust-cache-4';
+import { mat } from './geometry.js';
+import { createManagedStageSupportPreviewObject } from './managed-stage-support-visual-resolver.js';
 
 export const MANAGED_STAGE_TOPOLOGY_SUPPORT_GATE_SCHEMA = 'ManagedStageTopologySupportGate.v1';
 

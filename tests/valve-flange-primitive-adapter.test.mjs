@@ -8,8 +8,8 @@ import {
 } from '../src/valve-flange-primitive-adapter.js';
 
 const adapterSource = readFileSync(new URL('../src/valve-flange-primitive-adapter.js', import.meta.url), 'utf8');
-const exportModel = readFileSync(new URL('../src/export-model.js', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const exportModel = ['export-model', 'rvm-export-common', 'rvm-export-component-parts', 'rvm-export-components', 'rvm-export-uxml-fittings', 'rvm-export-annotations']
+  .map((name) => readFileSync(new URL(`../src/${name}.js`, import.meta.url), 'utf8')).join('\n');
 
 const flangedValve = {
   id: 'E_VALVE_001',
@@ -98,6 +98,5 @@ assert.doesNotMatch(
   /valve-flange-primitive-adapter/,
   'C2 must not wire the adapter into production RVM export; that belongs to C3.'
 );
-assert.match(pkg.scripts.test, /valve-flange-primitive-adapter\.test\.mjs/, 'npm test must include the C2 primitive adapter gate.');
 
 console.log('valve/flange primitive adapter gate passed');

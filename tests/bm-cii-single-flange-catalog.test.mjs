@@ -39,8 +39,8 @@ function assertNoPairOnlyPieces(plan, label) {
 function assertSingleFlangeContinuity(plan, length, label) {
   assert.deepEqual(
     plan.filter((entry) => entry.replacesCenterlinePipe).map((entry) => entry.role),
-    ['WELD_NECK_PIPE_SIDE', 'FLANGE_PLATE', 'RAISED_FACE_VALVE_SIDE'].sort((a, b) => span(plan, a)[0] - span(plan, b)[0]),
-    `${label}: replacement stack should be exactly neck/plate/raised-face in local axis order`
+    ['PIPE_STUB_PIPE_SIDE', 'WELD_NECK_PIPE_SIDE', 'FLANGE_PLATE', 'RAISED_FACE_VALVE_SIDE'].sort((a, b) => span(plan, a)[0] - span(plan, b)[0]),
+    `${label}: replacement stack should be exactly pipe stub/neck/plate/raised-face in local axis order`
   );
   const continuity = validateLinearVisualPrimitiveContinuity(plan, length, { tolerance: 1e-5 });
   assert.equal(continuity.ok, true, `${label}: single flange must cover its full From/To span`);
@@ -55,7 +55,7 @@ function run() {
   const leftPlan = buildLinearVisualPrimitivePlan(leftSpec, { length: 0.85724998, pipeRadius: 0.571499975 });
   assertNoPairOnlyPieces(leftPlan, 'BM_CII 80->83');
   assertSingleFlangeContinuity(leftPlan, 0.85724998, 'BM_CII 80->83');
-  assert.ok(Math.abs(span(leftPlan, 'WELD_NECK_PIPE_SIDE')[0] + 0.85724998 / 2) < 1e-5, '80->83 weld neck must start at FROM pipe side');
+  assert.ok(Math.abs(span(leftPlan, 'PIPE_STUB_PIPE_SIDE')[0] + 0.85724998 / 2) < 1e-5, '80->83 pipe stub, then the weld neck, must start at FROM pipe side');
   assert.ok(Math.abs(span(leftPlan, 'RAISED_FACE_VALVE_SIDE')[1] - 0.85724998 / 2) < 1e-5, '80->83 raised face must end at TO valve side');
   assert.ok(leftPlan.find((entry) => entry.role === 'WELD_NECK_PIPE_SIDE').radiusStart < leftPlan.find((entry) => entry.role === 'WELD_NECK_PIPE_SIDE').radiusEnd, 'left single flange neck must expand away from pipe');
 
@@ -66,7 +66,7 @@ function run() {
   assertNoPairOnlyPieces(rightPlan, 'BM_CII 86->90');
   assertSingleFlangeContinuity(rightPlan, 0.85724998, 'BM_CII 86->90');
   assert.ok(Math.abs(span(rightPlan, 'RAISED_FACE_VALVE_SIDE')[0] + 0.85724998 / 2) < 1e-5, '86->90 raised face must start at FROM valve side');
-  assert.ok(Math.abs(span(rightPlan, 'WELD_NECK_PIPE_SIDE')[1] - 0.85724998 / 2) < 1e-5, '86->90 weld neck must end at TO pipe side');
+  assert.ok(Math.abs(span(rightPlan, 'PIPE_STUB_PIPE_SIDE')[1] - 0.85724998 / 2) < 1e-5, '86->90 weld neck, then the pipe stub, must end at TO pipe side');
   assert.ok(rightPlan.find((entry) => entry.role === 'WELD_NECK_PIPE_SIDE').radiusStart > rightPlan.find((entry) => entry.role === 'WELD_NECK_PIPE_SIDE').radiusEnd, 'right single flange neck must contract toward pipe');
 
   const pairSpec = getValveFlangeVisualSpec({ rawType: 'Flange Pair', type: 'FLANGE_PAIR', props: { bore: '114.299995', meshRole: 'Flange Pair' } });

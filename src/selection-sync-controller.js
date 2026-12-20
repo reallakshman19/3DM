@@ -297,7 +297,7 @@ function normalizeProperties(data, object) {
     toNode,
     source,
     title,
-    subtitle: [fromNode !== 'N/A' || toNode !== 'N/A' ? `Node ${fromNode}${toNode !== 'N/A' ? ` â†’ ${toNode}` : ''}` : '', source].filter(Boolean).join(' / ')
+    subtitle: [fromNode !== 'N/A' || toNode !== 'N/A' ? `Node ${fromNode}${toNode !== 'N/A' ? ` → ${toNode}` : ''}` : '', source].filter(Boolean).join(' / ')
   };
 }
 

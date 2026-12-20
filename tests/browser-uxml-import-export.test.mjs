@@ -33,7 +33,8 @@ for (const candidate of PLAYWRIGHT_CANDIDATES) {
   }
 }
 if (!chromium) {
-  throw new Error('Playwright Chromium module not found in workspace or global toolchain.');
+  console.log('browser-uxml-import-export.test.mjs: NOT RUN (set PLAYWRIGHT_MODULE_PATH)');
+  process.exit(0);
 }
 
 const MIME_TYPES = {
@@ -142,6 +143,23 @@ fs.writeFileSync(malformedPath, '<UXML schemaVersion="uxml-topology-v1"><Compone
 const badUnitPath = path.join(tmpDir, 'bad_unit.uxml');
 fs.writeFileSync(badUnitPath, buildNativeFixtureXml('BADU', { x: 0, y: 0, z: 0 }, { x: 100, y: 0, z: 0 }, 219.1, 200, { coordinates: 'SMOOT', bore: 'MM', length: 'MM' }), 'utf8');
 
+const badMapPath = path.join(tmpDir, 'mirror_axes.uxml');
+fs.writeFileSync(badMapPath, [
+  `<UXML schemaVersion="uxml-topology-v1" profile="UXML-TOPOLOGY-FULL">`,
+  `  <Header data="${escapeXml(JSON.stringify({ axes: { version: 'uxml-axes/1', stored: { id: 'PSI116_XYZ_MM', up: '+Z', unit: 'mm' }, source: { format: 'X', up: '+Y', map: 'X,Z,Y', plantNorth: null } } }))}"/>`,
+  `  <Units data="${escapeXml(JSON.stringify({ coordinates: 'MM', bore: 'MM', length: 'MM', rotation: 'DEGREES' }))}"/>`,
+  `</UXML>`
+].join('\n'), 'utf8');
+
+const inputXmlNoAxesPath = path.join(tmpDir, 'inputxml_no_axes.uxml');
+fs.writeFileSync(inputXmlNoAxesPath, [
+  `<UXML schemaVersion="uxml-topology-v1" profile="UXML-TOPOLOGY-FULL">`,
+  `  <Header data="${escapeXml(JSON.stringify({ createdBy: 'inputxml-to-uxml' }))}"/>`,
+  `  <Units data="${escapeXml(JSON.stringify({ coordinates: 'MM', bore: 'MM', length: 'MM', rotation: 'DEGREES' }))}"/>`,
+  `  <Sources><Item data="${escapeXml(JSON.stringify({ id: 'S1', format: 'CAESARII_INPUTXML' }))}"/></Sources>`,
+  `</UXML>`
+].join('\n'), 'utf8');
+
 const firstRacePath = path.join(tmpDir, 'race_first.uxml');
 const secondRacePath = path.join(tmpDir, 'race_second_winner.uxml');
 fs.writeFileSync(firstRacePath, buildNativeFixtureXml('FIRST', { x: 0, y: 0, z: 0 }, { x: 1000, y: 0, z: 0 }), 'utf8');
@@ -213,16 +231,19 @@ try {
     downloadRvmDisabled: document.getElementById('downloadRvmBtn')?.disabled
   }));
   assert.ok(wtStatus.inputStatus.includes('WT01_C2.uxml') && wtStatus.inputStatus.includes('UXML'));
+  assert.ok(wtStatus.conversionStatus.includes('AXES_NOT_STATED'), `Expected AXES_NOT_STATED warning in status, got: ${wtStatus.conversionStatus}`);
   assert.equal(wtStatus.sourceKind, 'UXML');
   assert.equal(wtStatus.rootFormat, 'UXML');
   assert.ok(wtStatus.childCount > 0, 'Expected Three.js preview scene to have children');
   assert.notEqual(wtStatus.objectsText, 'Objects: -', 'Expected viewer statusbar object count updated');
   assert.equal(wtStatus.downloadRvmDisabled, false);
 
-  const wtDownloads = await captureDownloadsForClicks(page, ['#downloadRvmBtn', '#downloadAttBtn', '#downloadAuditBtn']);
+  const wtDownloads = await captureDownloadsForClicks(page, ['#downloadRvmBtn', '#downloadAttBtn', '#downloadAuditBtn', '#downloadUxmlBtn']);
   assert.equal(wtDownloads[0].filename, 'WT01_C2.rvm');
   assert.equal(wtDownloads[1].filename, 'WT01_C2.att');
   assert.equal(wtDownloads[2].filename, 'WT01_C2.audit.json');
+  assert.equal(wtDownloads[3].filename, 'WT01_C2.uxml');
+  assert.ok(wtDownloads[3].bytes.toString('utf8').includes('uxml-axes/1'), 'Downloaded UXML carries uxml-axes/1 header block');
   assert.ok(wtDownloads[0].bytes.byteLength > 1000, 'Downloaded WT01_C2.rvm must be non-empty');
   assert.ok(wtDownloads[1].bytes.toString('utf8').includes('CADC_Attributes_File'), 'Downloaded WT01_C2.att valid header');
   const wtAudit = JSON.parse(wtDownloads[2].bytes.toString('utf8'));
@@ -304,13 +325,18 @@ try {
     return a && a.supportScale === 1 && a.isonoteBoardCount === 0;
   }, null, { timeout: 15000 });
 
-  console.log('Browser Check 3: Upload malformed & bad-unit .uxml -> error shown & prior WT01_C2 export preserved...');
-  for (const badPath of [malformedPath, badUnitPath]) {
+  console.log('Browser Check 3: Upload malformed, bad-unit, mirror-map, & InputXML-without-axes .uxml -> error code shown & prior WT01_C2 export preserved...');
+  for (const [badPath, expectedToken] of [
+    [malformedPath, 'Error'],
+    [badUnitPath, 'Unsupported unit'],
+    [badMapPath, 'AXES_MAP_WRONG'],
+    [inputXmlNoAxesPath, 'AXES_MISSING_INPUTXML']
+  ]) {
     await page.setInputFiles('#xmlFile', badPath);
-    await page.waitForFunction((fname) => {
+    await page.waitForFunction(({ fname, token }) => {
       const s = document.getElementById('inputStatus')?.textContent || '';
-      return s.includes('Error') && s.includes(fname);
-    }, path.basename(badPath), { timeout: 10000 });
+      return s.includes('Error') && s.includes(fname) && s.includes(token);
+    }, { fname: path.basename(badPath), token: expectedToken }, { timeout: 10000 });
     const afterBad = await page.evaluate(() => ({
       activeName: window.__3D_MARKUP_MANAGED_STAGE_JSON_UI__?.getActiveSourceName?.(),
       downloadEnabled: !document.getElementById('downloadRvmBtn')?.disabled

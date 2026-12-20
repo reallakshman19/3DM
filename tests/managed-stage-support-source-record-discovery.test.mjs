@@ -78,13 +78,9 @@ scene.add(rawSupportLine);
 
 const result = applyManagedStageSupportSourcePreview(scene, { sourceMode: 'stagedJson', mapperConfig: { fieldMapper: { supportTagFields: ['SUPPORT_TAG'], supportKindFields: ['SUPPORT_KIND', 'DTXR'], gapFields: ['SUPPORT_GAP_MM', '*GAP*'] } } });
 assert.equal(result.status, 'stagedJson');
-assert.equal(result.stagedJsonSupportRecordCount, 1, 'raw staged source support line must feed the support overlay');
-assert.equal(result.diagnostics.stagedJsonSymbolCount, 1);
-assert.equal(result.diagnostics.supportFamilyHistogram.GUIDE, 1);
-const overlay = scene.children.find((child) => child.name === STAGED_JSON_SUPPORT_SOURCE_OVERLAY_ROOT);
-assert.ok(overlay, 'stagedJson support overlay root must be created from raw source records');
-assert.equal(overlay.children.length, 1);
-assert.equal(overlay.children[0].userData.stagedJsonMapperRecord.supportTag, 'PS-GUIDE-LINE');
+assert.equal(result.stagedJsonSupportRecordCount, 1, 'raw staged source support line must be found');
+assert.equal(result.canonicalSupportMarkerLayer, true, 'the converted model already carries its markers');
+assert.equal(scene.children.some((child) => child.name === STAGED_JSON_SUPPORT_SOURCE_OVERLAY_ROOT), false, 'no second set of markers');
 
 const profileScene = new THREE.Scene();
 profileScene.userData.managedStageProfileSupportRecords = profile.supportRecords;
@@ -103,12 +99,7 @@ assert.deepEqual(profileSourceRoot.children[0].userData.previewPosMm, { x: 10, y
 
 const profileOverlayResult = applyManagedStageSupportSourcePreview(profileScene, { sourceMode: 'stagedJson', mapperConfig: { fieldMapper: { supportTagFields: ['SUPPORT_TAG', 'NAME'], supportKindFields: ['SUPPORT_KIND', 'DTXR'], gapFields: ['SUPPORT_GAP_MM', '*GAP*'] } } });
 assert.equal(profileOverlayResult.status, 'stagedJson');
-assert.equal(profileOverlayResult.stagedJsonSupportRecordCount, 2, 'profile parser support records must feed stagedJson Canvas support overlay');
-assert.equal(profileOverlayResult.diagnostics.stagedJsonSymbolCount, 2);
-assert.equal(profileOverlayResult.diagnostics.supportFamilyHistogram.GUIDE, 1);
-assert.equal(profileOverlayResult.diagnostics.supportFamilyHistogram.REST, 1);
-const profileOverlay = profileScene.children.find((child) => child.name === STAGED_JSON_SUPPORT_SOURCE_OVERLAY_ROOT);
-assert.ok(profileOverlay, 'stagedJson overlay should be built from profile support source records');
-assert.equal(profileOverlay.children.length, 2);
+assert.equal(profileOverlayResult.stagedJsonSupportRecordCount, 2, 'profile parser support records must be found');
+assert.equal(profileScene.children.some((child) => child.name === STAGED_JSON_SUPPORT_SOURCE_OVERLAY_ROOT), false);
 
 console.log('managed-stage support source record discovery tests passed');

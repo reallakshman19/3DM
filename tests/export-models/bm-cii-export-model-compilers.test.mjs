@@ -100,8 +100,8 @@ assert.equal(assertGeometryResolutionAudit(geometryAudit, {
   itemFrameCount: 19,
   resolvedStraightPipeCount: 19,
   supportPlacementCount: 12,
-  blockedUnresolvedComponentCount: 21,
-  unresolvedGeometryCount: 21
+  blockedUnresolvedComponentCount: 6,
+  unresolvedGeometryCount: 6
 }).ok, true);
 
 const primitiveModel = compileResolvedGeometryToPrimitives(resolvedGeometry, geometryAudit);
@@ -113,16 +113,16 @@ assert.equal(assertPrimitiveCompilationAudit(primitiveAudit, {
   navisTransformApplied: false,
   writerCallCount: 0,
   exportDecisionCount: 0,
-  primitiveCount: 19,
-  cylinderPrimitiveCount: 19,
+  primitiveCount: 34,
+  cylinderPrimitiveCount: 26,
   torusPrimitiveCount: 0,
   boxPrimitiveCount: 0,
   spherePrimitiveCount: 0,
   pyramidPrimitiveCount: 0,
   supportPrimitiveCount: 0,
   deferredSupportPrimitiveCount: 12,
-  blockedUnresolvedGeometryCount: 21,
-  blockedPrimitiveCount: 21,
+  blockedUnresolvedGeometryCount: 6,
+  blockedPrimitiveCount: 6,
   missingDimensionCount: 0
 }).ok, true);
 
@@ -138,27 +138,27 @@ assert.equal(assertExportModelCompilationAudit(exportAudit, {
   binaryPayloadCount: 0,
   textPayloadCount: 0,
   glbPayloadCount: 0,
-  rvmPrimitivePlanCount: 19,
-  rvmCylinderPlanCount: 19,
+  rvmPrimitivePlanCount: 26,
+  rvmCylinderPlanCount: 26,
   rvmTorusPlanCount: 0,
   rvmBoxPlanCount: 0,
   rvmSpherePlanCount: 0,
   rvmPyramidPlanCount: 0,
-  glbVisualPlanCount: 19,
-  blockedUnresolvedExportCount: 21,
+  glbVisualPlanCount: 26,
+  blockedUnresolvedExportCount: 6,
   deferredSupportExportCount: 12
 }).ok, true);
 
-assert.equal(exportModels.rvmExportModel.primitives.length, 19, 'RVM primitive plans');
+assert.equal(exportModels.rvmExportModel.primitives.length, 26, 'RVM primitive plans');
 assert.equal(exportModels.rvmExportModel.primitives.every((entry) => entry.primitiveKind === 'CYLINDER' && entry.primitiveCode === 8), true, 'RVM exports only CYLINDER/code8 plans');
 assert.equal(exportModels.rvmExportModel.primitives.some((entry) => entry.primitiveKind === 'TORUS' || entry.primitiveCode === 4), false, 'no TORUS/code4 in Phase 7');
 assert.equal(exportModels.rvmExportModel.primitives.some((entry) => ['BOX', 'SPHERE', 'PYRAMID'].includes(entry.primitiveKind)), false, 'no fallback primitive plan kinds');
-assert.equal(exportModels.glbVisualModel.visualItems.length, 19, 'GLB visual plans');
-assert.equal(exportModels.rvmExportModel.blockedExports.filter((entry) => entry.family === 'flange').length, 8, 'blocked flange exports');
+assert.equal(exportModels.glbVisualModel.visualItems.length, 26, 'GLB visual plans');
+assert.equal(exportModels.rvmExportModel.blockedExports.filter((entry) => entry.family === 'flange').length, 0, 'flanges with source dimensions are exported');
 assert.equal(exportModels.rvmExportModel.blockedExports.filter((entry) => entry.family === 'valve').length, 6, 'blocked valve exports');
-assert.equal(exportModels.rvmExportModel.blockedExports.filter((entry) => entry.family === 'elbow').length, 7, 'blocked bend exports');
+assert.equal(exportModels.rvmExportModel.blockedExports.filter((entry) => entry.family === 'elbow').length, 0, 'bends with known ends are exported');
 assert.equal(exportModels.rvmExportModel.deferredExports.filter((entry) => entry.family === 'support').length, 12, 'deferred support exports');
-assert.equal(JSON.stringify(exportModels).includes('inputxml-chord-midpoint-not-arc-center'), false, 'bend chord midpoint must not become export geometry');
+assert.equal(JSON.stringify(exportModels).includes('"TORUS"'), false, 'a chord midpoint must not become the centre of a bend arc');
 assert.equal(JSON.stringify(exportModels).includes('attText'), false, 'no ATT text payload');
 assert.equal(JSON.stringify(exportModels).includes('glbBytes'), false, 'no GLB byte payload');
 assert.equal(JSON.stringify(exportModels).includes('writerPayload'), false, 'no writer payload');

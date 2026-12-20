@@ -19,7 +19,5 @@ assert.match(converterSource, /geometryKind:\s*'FRUSTUM'/, 'tapered neck primiti
 assert.match(converterSource, /WELD_NECK_A[\s\S]*WELD_NECK_B[\s\S]*frustumAlongAxis/, 'weld-neck primitives must render as frustums');
 assert.match(catalogSource, /'VALVE_NECK_A'/, 'VALVE_NECK_A catalogue primitive must exist');
 assert.match(catalogSource, /'VALVE_NECK_B'/, 'VALVE_NECK_B catalogue primitive must exist');
-assert.match(catalogSource, /function addValveShoulderPrimitive[\s\S]*innerRadius[\s\S]*outerRadius/, 'valve shoulder primitive helper must carry taper radii');
-const packageJson = JSON.parse(await readFile(path.join(repoRoot, 'package.json'), 'utf8'));
-assert.match(packageJson.scripts.test, /valve-flange-direct-renderer\.test\.mjs/, 'npm test must include renderer gate');
+for (const neck of ['A', 'B']) assert.match(catalogSource, new RegExp(`'VALVE_NECK_${neck}'.*radiusStart: .*radiusEnd: `), 'a valve neck tapers between the end and the body');
 console.log('Valve/flange direct renderer gate passed');

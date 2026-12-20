@@ -13,12 +13,15 @@
   "itemAudit": {
     "schema": "CatalogueItemLoadAudit.v1",
     "sourceName": "catalogues/base-piping/base-piping.index.json",
-    "itemCount": 3,
-    "validItemCount": 3,
+    "itemCount": 6,
+    "validItemCount": 6,
     "invalidItemCount": 0,
     "itemKeys": [
       "base-piping/pipe/straight/4in/STD",
       "base-piping/elbow/90LR/4in/STD",
+      "base-piping/flange/weld-neck",
+      "base-piping/flange/weld-neck",
+      "base-piping/flange/weld-neck",
       "base-piping/support/REST/generic/standard"
     ],
     "unsupportedSources": [],

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { buildPipeBendPilotDownloadBundle } from '../../src/runtime-pilot/browser-pipe-bend-pilot-export.js';
 import { createPipeBendPilotActionModel, executeBrowserPipeBendPilotAction } from '../../src/runtime-pilot/browser-pipe-bend-pilot-ui.js';
+import { managedStageUiSource } from '../managed-stage-ui-source.mjs';
 
 const action = createPipeBendPilotActionModel();
 assert.equal(action.panelLabel, 'New-Core Pilot Export');
@@ -27,9 +28,9 @@ const failure = await executeBrowserPipeBendPilotAction({}, { generateBrowserPip
 assert.equal(failure.ok, false);
 assert.ok(failure.statusMessage.includes('no managed-stage/new-core input loaded'));
 
-const controllerSource = await readFile('src/managed-stage-json-ui-controller.js', 'utf8');
-assert.ok(controllerSource.includes('Generate CYLINDER/code8 Pilot RVM'), 'cylinder-only action still exists');
-assert.ok(controllerSource.includes('Generate Pipe+Bend Pilot RVM'), 'pipe+bend action exists');
+const controllerSource = managedStageUiSource;
+assert.ok(controllerSource.includes('Export Cylinders (RVM)'), 'cylinder-only action still exists');
+assert.ok(controllerSource.includes('Export Pipes + Bends (RVM)'), 'pipe+bend action exists');
 assert.ok(controllerSource.includes('downloadRvmBtn'), 'old RVM export button remains');
 assert.ok(controllerSource.includes('downloadAttBtn'), 'old ATT export button remains');
 assert.ok(controllerSource.includes('downloadAuditBtn'), 'old audit export button remains');

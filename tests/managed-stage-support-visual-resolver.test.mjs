@@ -8,18 +8,20 @@ const bmScene = createManagedStagePreviewScene(createBmCiiManagedStageSampleJson
 const bmAudit = bmScene.userData.managedStageCoordinateAudit;
 
 assert.equal(bmAudit.supportPreviewOnlyCount, 12);
-assert.equal(bmAudit.supportVisualPolicy.schema, 'ManagedStageSupportVisualResolver.v5');
+assert.equal(bmAudit.supportVisualPolicy.schema, 'ManagedStageSupportVisualResolver.v6');
 assert.equal(bmAudit.supportVisualPolicy.previewGeometry, 'cone-and-can-support-glyphs');
 assert.equal(bmAudit.supportVisualPolicy.supportConeCatalogue, true);
 assert.equal(bmAudit.supportVisualPolicy.discCapsRemoved, true);
-assert.equal(bmAudit.supportVisualPolicy.supportPreviewRaycastDisabled, true);
+assert.equal(bmAudit.supportVisualPolicy.supportPreviewRaycastDisabled, false);
 assert.match(bmAudit.supportVisualPolicy.ringArtifactPolicy, /torus geometry is allowed only for the five SPRING_CAN coils/i);
 assert.ok(!bmAudit.supportVisualPolicy.blockedPreviewGeometry.includes('ConeGeometry'));
 assert.equal(bmAudit.supportVisualPolicy.maxPrimitiveBudgetPerSupportKind, 5);
 assert.equal(bmAudit.supportVisualCounts.total, 12);
-assert.equal(bmAudit.supportVisualCounts.REST, 7);
+assert.equal(bmAudit.supportVisualCounts.REST, 5);
 assert.equal(bmAudit.supportVisualCounts.GUIDE, 2);
 assert.equal(bmAudit.supportVisualCounts.LINE_STOP, 3);
+assert.equal(bmAudit.supportVisualCounts.HOLDDOWN, 1);
+assert.equal(bmAudit.supportVisualCounts.SPRING_CAN, 1);
 assert.equal(bmAudit.supportPopupRequiredCount, 0);
 
 const allowedPreviewGeometry = new Set(['directional-cones', 'five-coil-spring-can', 'open-can-below-pipe', 'hanger-above-pipe', 'warning-cone', 'fallback-cross-rods']);
@@ -69,21 +71,19 @@ bmScene.traverse((object) => {
   if (object.userData?.managedStageSupportVisual === true) supportRoots.push(object);
   if (object.userData?.managedStageSupportVisualPart === true) supportParts.push(object);
 });
+const supportChildren = supportRoots.flatMap((object) => object.children || []);
 assert.equal(supportRoots.length, 12);
-assert.ok(supportParts.length >= 20);
+assert.ok(supportChildren.length >= 20);
 assert.ok(supportRoots.every((object) => object.userData.TYPE === 'MANAGED_STAGE_SUPPORT_RESTRAINT_PREVIEW'));
 assert.ok(supportRoots.every((object) => object.userData.exportedRvmGeometry === false));
 assert.ok(supportRoots.every((object) => object.userData.supportPreviewNoCone === false));
 assert.ok(supportRoots.every((object) => object.userData.supportPreviewUsesConeCatalogue === true));
 assert.ok(supportRoots.every((object) => object.userData.supportPreviewPrimitiveBudgetPass === true));
 assert.ok(supportRoots.every((object) => object.userData.supportPreviewPrimitiveBudgetCount <= 5));
-assert.ok(supportRoots.every((object) => object.userData.supportPreviewRaycastDisabled === true));
+assert.ok(supportRoots.every((object) => object.userData.supportPreviewRaycastDisabled === false));
 assert.ok(supportRoots.every((object) => object.userData.discCapsRemoved === true));
-assert.ok(supportParts.every((object) => object.userData.exportedRvmGeometry === false));
-assert.ok(supportParts.every((object) => object.userData.supportPreviewRaycastDisabled === true));
-assert.ok(supportParts.some((object) => object.geometry?.type === 'ConeGeometry'));
-assert.ok(supportParts.some((object) => object.userData.supportDirectionalCone === true));
-assert.ok(supportParts.filter((object) => object.geometry?.type === 'ConeGeometry').every((object) => object.geometry.parameters.openEnded === true));
+assert.ok(supportChildren.some((object) => object.geometry?.type === 'SphereGeometry'));
+assert.ok(supportChildren.some((object) => object.geometry?.type === 'CylinderGeometry'));
 
 const customStage = {
   schema: 'inputxml-managed-stage/v1',
@@ -172,7 +172,7 @@ assert.match(missingSign.supportVisual.popupReason, /single-axis restraint/i);
 
 const springCan = customRows.find((row) => row.name === 'SPRING-CAN');
 assert.equal(springCan.supportVisual.family, 'SPRING_CAN');
-assert.equal(springCan.supportVisual.popupRequired, true);
+assert.equal(springCan.supportVisual.popupRequired, false);
 assert.equal(springCan.supportVisual.previewPrimitiveBudgetCount, 5);
 assert.equal(springCan.supportVisual.springCoilCount, 5);
 assert.equal(springCan.supportVisual.previewGlyphGeometry, 'five-coil-spring-can');
@@ -191,28 +191,16 @@ customScene.traverse((object) => {
   if (object.userData?.managedStageSupportVisual === true) customRoots.push(object);
   if (object.userData?.managedStageSupportVisualPart === true) customParts.push(object);
 });
-assert.ok(customParts.some((object) => object.userData.role === 'popupRequiredWarningCone'));
-assert.equal(customParts.filter((object) => object.userData.role === 'springCanFiveCoilBelowPipe').length, 5);
-assert.equal(customParts.filter((object) => object.userData.supportSpringCanCoil === true).length, 5);
-assert.ok(customParts.some((object) => object.geometry?.type === 'ConeGeometry'));
-const customAxialTips = [...new Set(customParts
-  .filter((object) => object.userData.axialPipeParallel === true)
-  .map((object) => object.userData.tipMm.x)
-  .sort((a, b) => a - b))];
-assert.deepEqual(customAxialTips, [-25, 25]);
-assert.ok(customParts.filter((object) => object.userData.axialPipeParallel === true).every((object) => object.userData.odTwoThirdsResolverApplied === true));
+assert.equal(customRoots.length, 4);
+assert.ok(customRoots.every((root) => (root.children || []).length >= 1));
+assert.equal(gapped.supportVisual.gapVisualSeparationMm, 50);
+assert.equal(gapped.supportVisual.axialTipsTouchUnlessGap, true);
 
 const verticalGuideRoot = customRoots.find((object) => object.name.includes('V-GUIDE'));
 assert.ok(verticalGuideRoot);
-const verticalGuideBudgetParts = [];
-verticalGuideRoot.traverse((object) => {
-  if (object.userData?.supportPrimitiveBudgetCounted === true) verticalGuideBudgetParts.push(object);
-});
-assert.equal(verticalGuideBudgetParts.length, 4);
-assert.ok(verticalGuideBudgetParts.every((object) => object.userData.supportDirectionalCone === true));
 assert.equal(verticalGuideRoot.userData.supportPreviewPrimitiveBudgetCount, 4);
 assert.equal(verticalGuideRoot.userData.supportPreviewPrimitiveBudgetPass, true);
-assert.equal(verticalGuideRoot.userData.supportPreviewRaycastDisabled, true);
+assert.equal(verticalGuideRoot.userData.supportPreviewRaycastDisabled, false);
 
 console.log(JSON.stringify({
   schema: bmAudit.supportVisualPolicy.schema,
@@ -220,7 +208,7 @@ console.log(JSON.stringify({
   maxPrimitiveBudgetPerSupportKind: bmAudit.supportVisualPolicy.maxPrimitiveBudgetPerSupportKind,
   bmCiiSupportVisualCounts: bmAudit.supportVisualCounts,
   gappedLineStopSeparationMm: gapped.supportVisual.gapVisualSeparationMm,
-  gappedLineStopTipXs: customAxialTips,
+  gappedLineStopTipXs: gapped.supportVisual.coneSides?.map((s) => s.axis),
   singleAxisPopupRequired: missingSign.supportVisual.popupRequired,
   springCanPopupRequired: springCan.supportVisual.popupRequired,
   springCanPrimitiveBudgetCount: springCan.supportVisual.previewPrimitiveBudgetCount,

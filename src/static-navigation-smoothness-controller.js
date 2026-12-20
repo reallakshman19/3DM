@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { viewDirectionFor } from './view-up.js';
 
 // Phase 1 recovery controller: navigation smoothness only.
 // Rules: no startup scene traversal, no setInterval, no ribbon relocation.
@@ -114,7 +115,7 @@ function fitBox(box, direction = VIEW_DIRECTIONS.iso, source = 'fit-box') {
   const horizontalDistance = size.x / (2 * Math.tan(fov / 2) * aspect);
   const sphereDistance = radius / Math.sin(fov / 2);
   const distance = Math.max(verticalDistance, horizontalDistance, sphereDistance, radius * 2.2, 1) * FIT_PADDING;
-  const dir = direction.clone().normalize();
+  const dir = viewDirectionFor(camera, direction).normalize();
 
   controls.target.copy(center);
   camera.position.copy(center).add(dir.multiplyScalar(distance));

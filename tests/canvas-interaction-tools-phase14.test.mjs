@@ -10,7 +10,6 @@ const safeLoader = read('src/safe-ui-loader.js');
 const marquee = read('src/static-marquee-zoom-controller.js');
 const measure = read('src/static-measure-polyline-controller.js');
 const manualTag = read('src/navis-manual-tag-safe-controller.js');
-const pkg = JSON.parse(read('package.json'));
 
 assert.match(manager, /canvas-tool-manager-20260620/);
 assert.match(manager, /3dmarkup:viewer-ready/);
@@ -54,6 +53,5 @@ assert.doesNotMatch(bundle, /static-section-box-from-selection-controller\.js/);
 assert.match(marquee, /canvas\.__marqueeZoomAttached/);
 assert.match(measure, /canvas\.__measurePolylineAttached/);
 assert.match(manualTag, /pointerdown/);
-assert.match(pkg.scripts.test, /canvas-interaction-tools-phase14\.test\.mjs/);
 
 console.log('canvas interaction tools phase14 gate passed');

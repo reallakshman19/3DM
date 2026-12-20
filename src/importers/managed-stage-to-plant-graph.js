@@ -31,7 +31,7 @@ export function convertManagedStageJsonToPlantGraph(sourceText, options = {}) {
       addNode(nodes, nodeById, from, start, `${id}.FROM_NODE`);
       addNode(nodes, nodeById, to, end, `${id}.TO_NODE`);
       const routeId = uniqueRouteId(`R-${from}-${to}`, routeIds, id);
-      const route = compact({ id: routeId, lineNo: value(a, 'LINE_NO', 'LINE_NUMBER', 'LINE', 'BRANCHNAME') || entry.context.lineNo, from, to, bore: value(a, 'NPS', 'BORE', 'DIAMETER', 'NOMINAL_SIZE'), schedule: value(a, 'SCHEDULE', 'SCH', 'WALL_THICK'), material: value(a, 'MATERIAL', 'MATL', 'MAT') || entry.context.material, sourceRef: id, topologyRole: isPipeRecord(record) ? 'pipe-run-segment' : 'inline-component-segment', componentClass: componentClass(record) || normType(record) });
+      const route = compact({ id: routeId, lineNo: value(a, 'LINE_NO', 'LINE_NUMBER', 'LINE', 'BRANCHNAME') || entry.context.lineNo, from, to, bore: nominalSize(value(a, 'NPS')) || value(a, 'BORE', 'DIAMETER', 'NOMINAL_SIZE'), schedule: value(a, 'SCHEDULE', 'SCH', 'WALL_THICK'), material: value(a, 'MATERIAL', 'MATL', 'MAT') || entry.context.material, sourceRef: id, topologyRole: isPipeRecord(record) ? 'pipe-run-segment' : 'inline-component-segment', componentClass: componentClass(record) || normType(record) });
       routes.push(route);
       routeByRecordId.set(id, routeId);
     }
@@ -89,6 +89,8 @@ function attrs(record) { return record?.attributes && typeof record.attributes =
 function value(source, ...keys) { for (const key of keys) if (source && source[key] !== undefined && source[key] !== null && source[key] !== '') return source[key]; return undefined; }
 function parseJson(text) { try { return { ok: true, value: typeof text === 'string' ? JSON.parse(text) : text }; } catch (error) { return { ok: false, error: error.message || String(error) }; } }
 function stripJsonSuffix(value) { return String(value || '').replace(/\.json$/i, ''); }
+// NPS is always in inches, with or without the unit written.
+function nominalSize(nps) { const text = String(nps ?? '').trim(); return /^[\d./-]+$/.test(text) ? `${text}in` : nps; }
 function nodeId(value) { return value === undefined || value === null || value === '' ? undefined : String(value); }
 function point(value) { return Array.isArray(value) && value.length === 3 ? finitePoint(value[0], value[1], value[2]) : objectPoint(value); }
 function objectPoint(value) {

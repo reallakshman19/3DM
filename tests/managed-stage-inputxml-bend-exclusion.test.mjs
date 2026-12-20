@@ -120,12 +120,12 @@ assert.equal(nativePrimitives.filter((primitive) => primitive.kind === 'elbow').
 assert.ok(nativePrimitives.filter((primitive) => primitive.kind === 'cylinder').length >= 56, 'native path must keep pipe/flange/valve/branch-fitting cylinder coverage');
 assert.equal(nativePrimitives.filter((primitive) => primitive.genericInputXmlBranchFitting).length, 15);
 
-const amlFixture = createBmCiiManagedStageFixture();
-amlFixture.source = 'AML-78-SYS-005-28-FEB-23_LATEST_INPUT.XML';
-amlFixture.hierarchy[0].name = '/INPUTXML/AML-78-SYS-005-28-FEB-23_LATEST_INPUT/BRANCH-001';
-const amlProfile = parseManagedStageProfile(JSON.stringify(amlFixture));
-const amlModel = buildManagedStageRvmExportModel(amlProfile);
-assert.equal(amlModel.audit.reviewHierarchy.rootName, '/AML-78-SYS-005-28-FEB-23_LATEST_INPUT');
-assert.equal(amlModel.audit.reviewHierarchy.supportGroupName, '/AML-78-SYS-005-28-FEB-23_LATEST_INPUT-CU-PI-SUPPORTS');
+const namedFixture = createBmCiiManagedStageFixture();
+namedFixture.source = 'SAMPLE-LARGE-PIPE-SYSTEM_LATEST_INPUT.XML';
+namedFixture.hierarchy[0].name = '/INPUTXML/SAMPLE-LARGE-PIPE-SYSTEM_LATEST_INPUT/BRANCH-001';
+const namedProfile = parseManagedStageProfile(JSON.stringify(namedFixture));
+const namedModel = buildManagedStageRvmExportModel(namedProfile);
+assert.equal(namedModel.audit.reviewHierarchy.rootName, '/SAMPLE-LARGE-PIPE-SYSTEM_LATEST_INPUT');
+assert.equal(namedModel.audit.reviewHierarchy.supportGroupName, '/SAMPLE-LARGE-PIPE-SYSTEM_LATEST_INPUT-CU-PI-SUPPORTS');
 
 console.log('Managed-stage InputXML BEND source-route RVM export, node-local elbows, and branch fittings passed');

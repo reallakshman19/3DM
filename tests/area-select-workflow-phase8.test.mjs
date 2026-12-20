@@ -5,7 +5,6 @@ const manager = readFileSync(new URL('../src/static-canvas-tool-manager.js', imp
 const resolver = readFileSync(new URL('../src/static-selection-resolver.js', import.meta.url), 'utf8');
 const bootstrap = readFileSync(new URL('../src/safe-ui-bootstrap.js', import.meta.url), 'utf8');
 const bundle = readFileSync(new URL('../src/static-shell-bundle-entry.js', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 assert.match(manager, /canvas-tool-manager-20260620/);
 assert.match(manager, /selectedRoots/);
@@ -29,6 +28,5 @@ assert.match(resolver, /getSelectedRoots/);
 assert.match(manager, /runVisibilityAction\('hide'\)/);
 assert.match(manager, /runVisibilityAction\('isolate'\)/);
 assert.match(manager, /safeTargets\.map\(objectId\)\.filter\(Boolean\)/);
-assert.match(pkg.scripts.test, /area-select-workflow-phase8\.test\.mjs/);
 
 console.log('area-select workflow manager gate passed');

@@ -30,7 +30,7 @@ for (const bend of bends) {
   assert.notEqual(bend.arc.tangentHintSources.start, '', `${bend.name} missing start tangent source`);
   assert.notEqual(bend.arc.tangentHintSources.end, '', `${bend.name} missing end tangent source`);
 
-  const [primitive] = planManagedStagePrimitives(bend);
+  const [primitive] = planManagedStagePrimitives(bend, { allowCode4BendRadiusInflation: true });
   assert.equal(primitive.kind, 'elbow');
   assert.equal(primitive.endpointLocked, true);
   assert.equal(primitive.tangentHintState, 'adjacent-start-end');

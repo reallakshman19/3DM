@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { viewDirectionFor } from './view-up.js';
 
 const runtime = window.__3D_MARKUP_CLIP_RUNTIME__ || null;
 const AXIS_COLORS = {
@@ -292,7 +293,7 @@ function setOverlayCameraView(direction) {
   const center = bounds.getCenter(new THREE.Vector3());
   const size = bounds.getSize(new THREE.Vector3());
   const radius = Math.max(size.x, size.y, size.z, 1);
-  const dir = direction.clone().normalize();
+  const dir = viewDirectionFor(camera, direction).normalize();
 
   camera.position.copy(center).add(dir.multiplyScalar(radius * 1.18));
   camera.near = Math.max(0.01, radius / 1200);

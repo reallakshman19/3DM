@@ -1,28 +1,22 @@
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
-import { parseIsonoteExpectedRecords } from './parser.js?v=bust-cache-4';
-import { parseMarkupSource } from './source-parser.js?v=bust-cache-4';
-import { buildLinearVisualPrimitivePlan, getValveFlangeVisualSpec } from './valve-flange-visual-catalog.js?v=bust-cache-4';
+import { exportThreeSceneToGlbBuffer } from './glb-scene-exporter.js';
+import { parseMarkupSource } from './source-parser.js';
+import { createSupportSceneSymbols } from './support-scene-symbols.js';
+import { buildLinearVisualPrimitivePlan, getValveFlangeVisualSpec } from './valve-flange-visual-catalog.js';
 import {
   COLORS,
   mat,
   vectorFrom,
   cylinderBetween,
-  coneArrow,
-  arrowToward,
   createTextPlane,
   createNodeLabel,
-  createWarningTriangle,
-  createSpringCoil,
-  orthogonal,
-  dominantAxis,
-  axisVector,
-  installSupportRestraintCatalogueUserDataStamping
-} from './geometry.js?v=bust-cache-4';
+  orthogonal
+} from './geometry.js';
 import {
   SUPPORT_MARKER_PRIMITIVE_POLICY_SCHEMA,
   buildSupportMarkerGlbObject
-} from './support-marker-primitive-policy.js?v=bust-cache-4';
+} from './support-marker-primitive-policy.js';
 
 const SCALE = 0.01;
 const pipeMat = mat(COLORS.pipe, { roughness: 0.66, metalness: 0.08 });
@@ -32,11 +26,6 @@ const flangeMat = mat(COLORS.rigid, { roughness: 0.52, metalness: 0.18, emissive
 const boltMat = mat(0xd9e7f3, { roughness: 0.5, metalness: 0.22 });
 const seamMat = mat(0x1b2328, { roughness: 0.72, metalness: 0.05, emissive: 0x050607, emissiveIntensity: 0.1 });
 const bendMat = mat(COLORS.bend, { roughness: 0.6, metalness: 0.1, emissive: 0x032533, emissiveIntensity: 0.1 });
-const restMat = mat(COLORS.rest, { emissive: 0x063244, emissiveIntensity: 0.18 });
-const guideMat = mat(COLORS.guide, { emissive: 0x063322, emissiveIntensity: 0.16 });
-const lineMat = mat(COLORS.lineStop, { emissive: 0x3a2500, emissiveIntensity: 0.18 });
-const holdMat = mat(COLORS.holddown, { emissive: 0x330026, emissiveIntensity: 0.18 });
-const springMat = mat(COLORS.spring, { emissive: 0x331021, emissiveIntensity: 0.2 });
 
 export async function convertInputXmlToGlb(sourceText, options = {}) {
   const model = parseMarkupSource(sourceText, options);
@@ -111,22 +100,11 @@ export async function convertInputXmlToGlb(sourceText, options = {}) {
       audit.supportSymbols.push(marker.userData);
     }
   } else {
-    const mode = options.supportMode || 'compare';
-    if (mode === 'inputxml-actual' || mode === 'compare') {
-      if (!(model.sourceKind === 'stagedJson' && model.contract?.supports)) {
-        for (const rec of normalizeInputXmlRestraints(model)) {
-          const symbols = createSupportSymbols(model, rec, elementByNode, 'actual');
-          symbols.forEach(s => { supportGroup.add(s); audit.supportSymbols.push(s.userData); });
-        }
-      }
-    }
-    if (mode === 'isonote-expected' || mode === 'compare') {
-      const isonoteRecords = parseIsonoteExpectedRecords(model, options);
-      audit.isonoteRecords = isonoteRecords.length;
-      for (const rec of isonoteRecords) {
-        const symbols = createSupportSymbols(model, rec, elementByNode, 'expected');
-        symbols.forEach(s => { supportGroup.add(s); audit.supportSymbols.push(s.userData); });
-      }
+    const symbols = createSupportSceneSymbols(model, options);
+    audit.isonoteRecords = symbols.filter((symbol) => symbol.userData.sourceClass === 'expected').length;
+    for (const symbol of symbols) {
+      supportGroup.add(symbol);
+      audit.supportSymbols.push(symbol.userData);
     }
   }
 
@@ -612,135 +590,6 @@ function createIsonoteBoards(model, group, elementByNode) {
   }
 }
 
-function normalizeInputXmlRestraints(model) {
-  return model.restraints.map((r) => {
-    const family = r.family || classifyByTypeCode(r.typeCode);
-    return {
-      ...r,
-      family,
-      sourceMode: r.sourceMode || (model.sourceKind === 'UXML' ? 'ACTUAL_UXML' : 'ACTUAL_INPUTXML'),
-      source: r.source || model.sourceKind || 'InputXML',
-      axis: r.axis || axisFromCosines(r) || 'PIPE_AXIAL_Â±',
-      sourceNoteName: r.sourceNoteName || ''
-    };
-  });
-}
-
-function classifyByTypeCode(typeCode) {
-  const t = String(typeCode || '').trim().toUpperCase();
-  if (t === '7' || t.includes('GUIDE')) return 'GUIDE';
-  if (t === '1' || t.includes('ANCHOR')) return 'ANCHOR';
-  if (t.includes('HANGER') || t.includes('SPRING')) return 'SPRING';
-  if (t.includes('LIM') || t.includes('LIMIT')) return 'LIMIT';
-  if (t.includes('STOP') || t === '3') return 'LINE_STOP';
-  if (t.includes('REST')) return 'REST';
-  if (t.includes('HOLD')) return 'HOLDDOWN';
-  return 'AXIS_RESTRAINT';
-}
-
-function axisFromCosines(r) {
-  const axes = [ ['X', Math.abs(r.xCos || 0)], ['Y', Math.abs(r.yCos || 0)], ['Z', Math.abs(r.zCos || 0)] ];
-  axes.sort((a, b) => b[1] - a[1]);
-  if (axes[0][1] > 0.2) return `${(r[`${axes[0][0].toLowerCase()}Cos`] || 1) >= 0 ? '+' : '-'}${axes[0][0]}`;
-  return null;
-}
-
-function createSupportSymbols(model, rec, elementByNode, sourceClass) {
-  const pos = nodePosition(model, rec.node);
-  if (!pos) return [];
-  const p = vectorFrom(pos, SCALE);
-  const tangent = localTangent(elementByNode, rec.node).normalize();
-  const od = localOd(elementByNode, rec.node) * SCALE;
-  const contactRadius = od / 2;
-  const visualLane = od * 2 / 3;
-  const gap = Number.isFinite(rec.gapMm) ? rec.gapMm * SCALE * 10 : 0;
-  const symbolLength = Math.max(1.15, od * 1.35);
-  const arrowRadius = Math.max(0.18, od * 0.15);
-  const family = rec.family;
-  const prefix = `${sourceClass.toUpperCase()}_${rec.node}_${family}`;
-  const out = [];
-  const addMeta = (obj, extra = {}) => {
-    obj.userData = {
-      TYPE: 'SUPPORT_RESTRAINT',
-      sourceClass,
-      source: rec.source,
-      sourceMode: rec.sourceMode,
-      node: rec.node,
-      family,
-      axis: rec.axis,
-      sign: rec.sign,
-      loadText: rec.loadText,
-      gapMm: rec.gapMm,
-      sourceNoteName: rec.sourceNoteName,
-      mappingContract: 'common-support-mapper-standalone',
-      boreMm: od / SCALE,
-      tangentVec: [tangent.x, tangent.y, tangent.z],
-      pointVec: [p.x, p.y, p.z],
-      ...extra
-    };
-    installSupportRestraintCatalogueUserDataStamping(obj);
-    return obj;
-  };
-
-  if (family === 'REST') {
-    const start = p.clone().add(new THREE.Vector3(0, -contactRadius - gap - symbolLength, 0));
-    out.push(addMeta(coneArrow(start, new THREE.Vector3(0, 1, 0), symbolLength, arrowRadius, restMat, `${prefix}_REST_PLUS_Y`), { engineeringContact: 'OD/2', visualResolverApplied: false }));
-  } else if (family === 'HOLDDOWN') {
-    const upTip = p.clone().add(new THREE.Vector3(0, contactRadius + gap, 0));
-    const downTip = p.clone().add(new THREE.Vector3(0, -contactRadius - gap, 0));
-    const g = new THREE.Group(); g.name = `${prefix}_HOLDDOWN_PM_Y`;
-    g.add(arrowToward(upTip, new THREE.Vector3(0, -1, 0), symbolLength * 0.82, arrowRadius * 0.9, holdMat, 'holddown_down'));
-    g.add(arrowToward(downTip, new THREE.Vector3(0, 1, 0), symbolLength * 0.82, arrowRadius * 0.9, holdMat, 'holddown_up'));
-    out.push(addMeta(g, { engineeringContact: 'OD/2', visualResolverApplied: false }));
-  } else if (family === 'GUIDE') {
-    const guideAxes = guideAxesForTangent(tangent);
-    const g = new THREE.Group(); g.name = `${prefix}_GUIDE`;
-    for (const ax of guideAxes) {
-      const d = axisVector(`+${ax}`);
-      const tipPlus = p.clone().add(d.clone().multiplyScalar(contactRadius + gap));
-      const tipMinus = p.clone().add(d.clone().multiplyScalar(-contactRadius - gap));
-      g.add(arrowToward(tipPlus, d.clone().multiplyScalar(-1), symbolLength * 0.86, arrowRadius * 0.82, guideMat, `guide_plus_${ax}`));
-      g.add(arrowToward(tipMinus, d, symbolLength * 0.86, arrowRadius * 0.82, guideMat, `guide_minus_${ax}`));
-    }
-    out.push(addMeta(g, { engineeringContact: 'OD/2', guideAxes, visualResolverApplied: false }));
-  } else if (family === 'LINE_STOP' || family === 'LIMIT') {
-    const lane = orthogonal(tangent).multiplyScalar(visualLane);
-    const center = p.clone().add(lane);
-    const separation = gap > 0 ? gap : 0.0;
-    const tipA = center.clone().add(tangent.clone().multiplyScalar(separation / 2));
-    const tipB = center.clone().add(tangent.clone().multiplyScalar(-separation / 2));
-    const g = new THREE.Group(); g.name = `${prefix}_${family}_AXIAL_PM`;
-    g.add(arrowToward(tipA, tangent.clone().multiplyScalar(-1), symbolLength, arrowRadius * 0.82, lineMat, `${family}_a`));
-    g.add(arrowToward(tipB, tangent, symbolLength, arrowRadius * 0.82, lineMat, `${family}_b`));
-    out.push(addMeta(g, { engineeringContact: 'axial-corner-touch', visualResolverApplied: true, visualResolver: 'OD*2/3', axialGapVisual: gap }));
-  } else if (family === 'AXIS_RESTRAINT_UNRESOLVED') {
-    const marker = createWarningTriangle('!', Math.max(0.5, od * 0.45));
-    marker.name = `${prefix}_UNRESOLVED_WARNING`;
-    marker.position.copy(p.clone().add(new THREE.Vector3(0.0, Math.max(0.85, od), 0.65)));
-    out.push(addMeta(marker, { popupRequired: true, warningText: rec.warningText || 'Axis sign required' }));
-  } else if (family === 'AXIS_RESTRAINT') {
-    const d = axisVector(rec.axis || '+X');
-    const lane = Math.abs(d.dot(tangent)) > 0.85 ? orthogonal(tangent).multiplyScalar(visualLane) : new THREE.Vector3();
-    const start = p.clone().add(lane).sub(d.clone().multiplyScalar(0.1));
-    out.push(addMeta(coneArrow(start, d, symbolLength, arrowRadius * 0.82, lineMat, `${prefix}_AXIS_${rec.axis}`), { visualResolverApplied: lane.length() > 0 }));
-  } else if (family === 'SPRING_WARNING' || family === 'SPRING') {
-    const below = p.clone().add(new THREE.Vector3(0, -contactRadius - symbolLength - gap, 0));
-    out.push(addMeta(createSpringCoil(below, tangent, arrowRadius * 0.75, symbolLength * 1.15, springMat, `${prefix}_SPRING_COIL_BELOW_PIPE`), { warningText: rec.warningText || 'Spring / hanger', engineeringContact: 'below-pipe-clearance' }));
-  }
-
-  if (sourceClass === 'expected' && out.length) {
-    out.forEach(o => o.traverse?.(child => { if (child.material?.color) child.material.opacity = 0.96; }));
-  }
-  return out;
-}
-
-function guideAxesForTangent(tangent) {
-  const dom = dominantAxis(tangent);
-  if (dom === 'X') return ['Z'];
-  if (dom === 'Z') return ['X'];
-  return ['X', 'Z'];
-}
-
 function nodePosition(model, nodeId) {
   return model.nodes.get(String(Number(nodeId))) || null;
 }
@@ -753,14 +602,6 @@ function localTangent(elementByNode, nodeId) {
   const v = directionForNode(e, key);
   if (v.lengthSq() < 1e-8) return new THREE.Vector3(1, 0, 0);
   return v.normalize();
-}
-
-function localOd(elementByNode, nodeId) {
-  const key = String(Number(nodeId));
-  const els = elementByNode.get(key) || [];
-  if (!els.length) return 100;
-  const e = els.find((candidate) => candidate.fromNode === key) || els[0];
-  return numberValue(e.props.bore, 100);
 }
 
 function frameScene(scene) {
@@ -777,17 +618,11 @@ function numberValue(value, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 
-export function exportSceneToGlb(scene) {
-  const exporter = new GLTFExporter();
-  return new Promise((resolve, reject) => {
-    exporter.parse(
-      scene,
-      (result) => {
-        if (result instanceof ArrayBuffer) resolve(result);
-        else resolve(new TextEncoder().encode(JSON.stringify(result)).buffer);
-      },
-      (err) => reject(err),
-      { binary: true, includeCustomExtensions: false, trs: false, onlyVisible: true }
-    );
+export function exportSceneToGlb(scene, options = {}) {
+  return exportThreeSceneToGlbBuffer(GLTFExporter, scene, {
+    sceneScale: options.sceneScale ?? 1,
+    THREE,
+    trs: options.trs,
+    onlyVisible: options.onlyVisible
   });
 }

@@ -1,5 +1,6 @@
 const PRIMITIVE_CODE_BY_KIND = Object.freeze({ pyramid: 1, box: 2, elbow: 4, snout: 7, cylinder: 8, sphere: 9 });
-const SUPPORT_OVERLAY_PRIMITIVE_CODES = Object.freeze([8]);
+// Support markers: warning plates (box), bars and arrows (cylinder), pin heads (sphere).
+export const SUPPORT_OVERLAY_PRIMITIVE_CODES = Object.freeze([2, 8, 9]);
 
 export function buildManagedStageRvmStitchManifest(profile = {}, exportModel = {}, primitivePayloads = []) {
   const geometryRecords = profile.geometryRecords || [];

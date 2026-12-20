@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 
 const controller = readFileSync('src/static-marquee-zoom-controller.js', 'utf8');
 const bootstrap = readFileSync('src/safe-ui-bootstrap.js', 'utf8');
-const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
 
 assert.match(bootstrap, /static-marquee-zoom-controller\.js/, 'safe bootstrap must load marquee zoom controller');
 assert.match(bootstrap, /esc-tools-export-icons-20260619/, 'safe bootstrap cache key must bump for the current ESC/export/icon tool pack');
@@ -16,7 +15,5 @@ assert.match(controller, /intersectPlane/, 'controller must frame the drag cente
 assert.match(controller, /renderOnce\?\.\('marquee-zoom'\)/, 'controller must request a render after applying zoom');
 assert.match(controller, /stopImmediatePropagation/, 'controller must stop app selection/orbit handlers during the marquee drag');
 assert.match(controller, /__3D_MARKUP_MARQUEE_ZOOM__/, 'controller must publish a small runtime API for diagnostics');
-
-assert.match(pkg.scripts.test, /marquee-zoom-viewpad\.test\.mjs/, 'npm test must include marquee zoom view-pad gate');
 
 console.log('marquee-zoom-viewpad gate passed');

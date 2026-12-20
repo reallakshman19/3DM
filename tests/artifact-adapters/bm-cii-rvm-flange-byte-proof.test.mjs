@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { assertRvmTestArtifactByteProofAudit } from '../../src/audit/rvm-test-artifact-byte-proof-audit.js';
 import { buildBmCiiPhase11aState, assertNoRawRuntimePayload } from '../fixtures/bend-torus-phase11a-pipeline.mjs';
+import { MANAGED_STAGE_UI_FILES } from '../managed-stage-ui-source.mjs';
 
 const state = await buildBmCiiPhase11aState();
 assert.equal(state.rvmByteProofAudit.ok, true);
@@ -16,7 +17,7 @@ assert.equal(state.rvmByteProof.sourceTrace.filter((entry) => entry.family === '
 assert.equal(state.rvmByteProof.sourceTrace.filter((entry) => entry.family === 'support' && entry.artifactStatus === 'deferred').length, 12);
 assertNoRawRuntimePayload({ proof: state.rvmByteProof, audit: state.rvmByteProofAudit });
 
-for (const runtimePath of ['src/app.js', 'src/app-loader.js', 'src/safe-ui-loader.js', 'src/managed-stage-json-ui-controller.js', 'src/managed-stage-rvm-converter.js', 'src/rvm-writer.js', 'src/att-writer.js']) {
+for (const runtimePath of ['src/app.js', 'src/app-loader.js', 'src/safe-ui-loader.js', ...MANAGED_STAGE_UI_FILES, 'src/managed-stage-rvm-converter.js', 'src/rvm-writer.js', 'src/att-writer.js']) {
   const source = await readFile(runtimePath, 'utf8');
   assert.equal(source.includes('rvm-flange-cylinder-test-byte-writer'), false, `${runtimePath} must not import flange byte bridge`);
 }

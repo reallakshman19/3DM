@@ -1,42 +1,45 @@
 import {
   buildManagedStageGeometryContractSet
-} from './managed-stage-geometry-contract.js?v=bust-cache-4';
+} from './managed-stage-geometry-contract.js';
 import {
   applyManagedStageElbowTangentHints,
   auditManagedStageElbowTangentHints
-} from './managed-stage-elbow-tangent-hints.js?v=bust-cache-4';
+} from './managed-stage-elbow-tangent-hints.js';
 import {
   applyManagedStageInputXmlBendExclusion
-} from './managed-stage-inputxml-bend-exclusion.js?v=bust-cache-4';
+} from './managed-stage-inputxml-bend-exclusion.js';
 import {
   applyManagedStageInputXmlNodeLocalElbows
-} from './managed-stage-inputxml-node-local-elbows.js?v=bust-cache-5-safe-inputxml';
-import { recoverManagedStageCode4Bends } from './managed-stage-rvm-bend-recovery.js?v=bust-cache-5-safe-inputxml';
+} from './managed-stage-inputxml-node-local-elbows.js';
+import { recoverManagedStageCode4Bends } from './managed-stage-rvm-bend-recovery.js';
 import {
   applyManagedStageInputXmlBendEndpointLock
-} from './managed-stage-inputxml-bend-endpoint-lock.js?v=bust-cache-4';
+} from './managed-stage-inputxml-bend-endpoint-lock.js';
 import {
   applyManagedStageInputXmlBranchFittingInference
-} from './managed-stage-inputxml-branch-fitting-inference.js?v=bust-cache-4';
+} from './managed-stage-inputxml-branch-fitting-inference.js';
 import {
   resolveManagedStageJsonProcessingConfig
-} from './managed-stage-json-processing-config.js?v=bust-cache-4';
+} from './managed-stage-json-processing-config.js';
 import {
   MANAGED_STAGE_RVM_MATERIALS,
   managedStageComponentClass,
   managedStageMaterialForClass,
   planManagedStagePrimitives
-} from './managed-stage-rvm-primitive-planner.js?v=bust-cache-4';
-import { resolveExplicitManagedStageBendDetails } from './managed-stage-explicit-bend-details.js?v=bust-cache-4';
-import { buildTopologyGatedManagedStageSupportRvmExportNodes } from './managed-stage-topology-gated-support-rvm-export.js?v=bust-cache-4';
-import { buildManagedStageTopologyAudit } from './managed-stage-uxml-topology-adapter.js?v=bust-cache-4';
-import { point3 } from './managed-stage-topology-audit.js?v=bust-cache-4';
+} from './managed-stage-rvm-primitive-planner.js';
+import { resolveExplicitManagedStageBendDetails } from './managed-stage-explicit-bend-details.js';
+import { buildTopologyGatedManagedStageSupportRvmExportNodes } from './managed-stage-topology-gated-support-rvm-export.js';
+import { buildManagedStageTopologyAudit } from './managed-stage-uxml-topology-adapter.js';
+import { point3 } from './managed-stage-topology-audit.js';
 import {
-  SUPPORT_MARKER_PRIMITIVE_CAPS,
   SUPPORT_MARKER_PRIMITIVE_POLICY_SCHEMA,
-  buildSupportMarkerRvmNode
-} from './support-marker-primitive-policy.js?v=bust-cache-4';
-import { buildIsonoteSignageGeometry } from './rvm-vector-text.js?v=bust-cache-7-uxml';
+  buildSupportMarkerRvmNode,
+  buildSupportMarkerUserData,
+  measureSupportMarkerNodes
+} from './support-marker-primitive-policy.js';
+import { SUPPORT_OVERLAY_PRIMITIVE_CODES } from './managed-stage-rvm-stitch-manifest.js';
+import { richComponentAttAttributes, richSupportAttAttributes } from './managed-stage-rich-att-attributes.js';
+import { buildIsonoteSignageGeometry } from './rvm-vector-text.js';
 
 export function buildManagedStageRvmExportModel(profile, options = {}) {
   const processingConfig = resolveManagedStageJsonProcessingConfig(profile, options);
@@ -141,7 +144,7 @@ function groupNode(reviewName, type, componentClass, children) {
   };
 }
 
-// Resolves Review hierarchy names from source metadata so AML/BM_CII exports do not share a hardcoded root.
+// Resolves Review hierarchy names from source metadata so exports of different models do not share a hardcoded root.
 function resolveManagedStageReviewHierarchy(profile, options) {
   const optionPrefix = normalizeReviewPrefix(options.rvmRootName);
   const branchPrefix = reviewPrefixFromBranch(profile);
@@ -200,6 +203,7 @@ function elementNodeFromContract(contract, index) {
       ELEMENT_INDEX: String(index + 1),
       SOURCE_ELEMENT_ID: contract.sourceElementId || contract.elementId || contract.name,
       SOURCE_FORMAT: contract.sourceFormat || 'inputxml-managed-stage/v1',
+      ...richComponentAttAttributes(contract, primitives, componentClass),
       RVM_COMPONENT_PRIMITIVE_RECIPE: primitiveRecipeSummary(primitives),
       RVM_COMPONENT_PRIMITIVE_COUNT: String(primitives.length),
       RVM_COMPONENT_SYMBOL_EXPORTED: primitives.some((primitive) => primitive.exportedManagedStageComponentSymbol) ? 'YES' : 'NO',
@@ -304,10 +308,14 @@ function buildCanonicalSupportMarkerRvmExport(sourceContract, options = {}) {
   const materialId = options.materialId || MANAGED_STAGE_RVM_MATERIALS.SUPPORT;
   const supports = sourceContract.supports || [];
   const supportScale = options.supportScale ?? 1;
-  const nodes = supports.map((support, index) => buildSupportMarkerRvmNode(support, { material: materialId, index, supportScale }));
+  const nodes = supports.map((support, index) => {
+    const node = buildSupportMarkerRvmNode(support, { material: materialId, index, supportScale });
+    Object.assign(node.attributes, richSupportAttAttributes(support, node.attributes.SUPPORT_MARKER_ID, buildSupportMarkerUserData(support)));
+    return node;
+  });
   const supportPrimitiveCount = nodes.reduce((sum, node) => sum + (node.primitives?.length || 0), 0);
+  const drawn = measureSupportMarkerNodes(supports, nodes, supportScale);
   const RVM_CODE_BY_KIND = { pyramid: 1, box: 2, elbow: 4, cylinder: 8, sphere: 9 };
-  const SUPPORT_ALLOWED_CODES = [2, 8, 9];
   return {
     schema: 'ManagedStageCanonicalSupportMarkerRvmExport.v1',
     policy: 'support markers exported from canonical support source using compact primitive policy',
@@ -315,7 +323,8 @@ function buildCanonicalSupportMarkerRvmExport(sourceContract, options = {}) {
     supportRecordCount: supports.length,
     supportPrimitiveCount,
     supportPrimitiveCodeHistogram: histogram(nodes.flatMap((node) => node.primitives || []).map((primitive) => RVM_CODE_BY_KIND[primitive.kind] || primitive.kind)),
-    supportAllowedPrimitiveCodes: SUPPORT_ALLOWED_CODES,
+    supportFamilies: histogram(nodes.map((node) => node.attributes.FAMILY)),
+    supportAllowedPrimitiveCodes: [...SUPPORT_OVERLAY_PRIMITIVE_CODES],
     supportAssociationOnlyCount: supports.length,
     supportTopologyGatePass: true,
     supportContinuityEdgeCount: 0,
@@ -323,10 +332,12 @@ function buildCanonicalSupportMarkerRvmExport(sourceContract, options = {}) {
     supportTopologyBlockedCount: 0,
     supportConePrimitiveCount: 0,
     supportBarPrimitiveCount: supportPrimitiveCount,
-    supportMaxGlyphExtentMm: SUPPORT_MARKER_PRIMITIVE_CAPS.maxGlyphExtentMm,
-    supportMaxClusterOffsetMm: SUPPORT_MARKER_PRIMITIVE_CAPS.maxClusterOffsetMm,
-    supportMaxPrimitiveSpanMm: SUPPORT_MARKER_PRIMITIVE_CAPS.maxPrimitiveSpanMm,
-    supportMaxBarRadiusMm: SUPPORT_MARKER_PRIMITIVE_CAPS.maxBarRadiusMm,
+    supportMaxGlyphExtentMm: drawn.glyphExtentMm,
+    supportMaxClusterOffsetMm: drawn.clusterOffsetMm,
+    supportMaxPrimitiveSpanMm: drawn.primitiveSpanMm,
+    supportMaxBarRadiusMm: drawn.barRadiusMm,
+    supportMaxSpanRatio: drawn.spanRatio,
+    supportMaxRadiusRatio: drawn.radiusRatio,
     supportPrimitivePolicySchema: SUPPORT_MARKER_PRIMITIVE_POLICY_SCHEMA,
     nodes
   };

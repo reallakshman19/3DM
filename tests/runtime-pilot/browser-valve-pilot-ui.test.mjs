@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { buildValvePilotDownloadBundle } from '../../src/runtime-pilot/browser-valve-pilot-export.js';
 import { createValvePilotActionModel, executeBrowserValvePilotAction } from '../../src/runtime-pilot/browser-valve-pilot-ui.js';
+import { managedStageUiSource } from '../managed-stage-ui-source.mjs';
 
 const action = createValvePilotActionModel();
 assert.equal(action.panelLabel, 'New-Core Pilot Export');
@@ -30,7 +31,7 @@ const failure = await executeBrowserValvePilotAction({}, { generateBrowserValveP
 assert.equal(failure.ok, false);
 assert.ok(failure.statusMessage.includes('no managed-stage/new-core input loaded'));
 
-const controllerSource = await readFile('src/managed-stage-json-ui-controller.js', 'utf8');
+const controllerSource = managedStageUiSource;
 assert.ok(controllerSource.includes('newCorePilotExportPanel'), 'advanced panel exists');
 assert.ok(controllerSource.includes('Export Cylinders (RVM)'), 'cylinder-only action still exists');
 assert.ok(controllerSource.includes('Export Pipes + Bends (RVM)'), 'pipe+bend action still exists');

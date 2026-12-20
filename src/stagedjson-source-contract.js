@@ -1,20 +1,20 @@
-import { parseManagedStageProfile } from './managed-stage-profile-parser.js?v=bust-cache-4';
+import { parseManagedStageProfile } from './managed-stage-profile-parser.js';
 import {
   MANAGED_STAGE_SUPPORT_SOURCE_MODES,
   normalizeManagedStageSupportMapperRecord
-} from './managed-stage-support-mapper-config.js?v=bust-cache-4';
-import { parseManagedStageIsonoteSupportRecords } from './managed-stage-isonote-support-mapper.js?v=bust-cache-4';
-import { resolveManagedStageSupportVisual } from './managed-stage-support-visual-resolver.js?v=bust-cache-4';
-import { resolveSupportAxisTransform } from './support-axis-transform.js?v=bust-cache-4';
+} from './managed-stage-support-mapper-config.js';
+import { parseManagedStageIsonoteSupportRecords } from './managed-stage-isonote-support-mapper.js';
+import { resolveManagedStageSupportVisual } from './managed-stage-support-visual-resolver.js';
+import { resolveSupportAxisTransform } from './support-axis-transform.js';
 import {
   applySupportRestraintTypeToAttributes,
   applySupportRestraintTypeToMapperRecord
-} from './support-restraint-type-mapper.js?v=bust-cache-4';
+} from './support-restraint-type-mapper.js';
 import {
   SUPPORT_MARKER_CONTRACT_SCHEMA,
   SUPPORT_MARKER_TYPE,
   buildSupportMarkerId
-} from './support-marker-primitive-policy.js?v=bust-cache-4';
+} from './support-marker-primitive-policy.js';
 
 export const STAGEDJSON_SOURCE_CONTRACT_SCHEMA = 'StagedJsonSourceContract.v2';
 export const STAGEDJSON_SOURCE_KIND = 'stagedJson';

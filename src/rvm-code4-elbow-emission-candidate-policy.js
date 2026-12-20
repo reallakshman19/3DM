@@ -1,5 +1,4 @@
-import { RVM_PRIMITIVE_KIND_CODES } from './rvm-primitive-kind-contract.js?v=bust-cache-4';
-import { RVM_PRIMITIVE_PAYLOAD_LAYOUTS } from './rvm-primitive-payload-decoder.js?v=bust-cache-4';
+import { RVM_PRIMITIVE_PAYLOAD_LAYOUTS } from './rvm-primitive-payload-decoder.js';
 
 export const RVM_CODE4_ELBOW_EMISSION_CANDIDATE_POLICY_SCHEMA = 'RvmCode4ElbowEmissionCandidatePolicy.v1';
 export const RVM_CODE4_ELBOW_PRIMITIVE_CODE = 4;
@@ -97,8 +96,7 @@ export function evaluateRvmCode4ElbowEmissionCandidate(decodedPrimitive = {}, op
       sweepAngleIsPlausible,
       bendCanContainTube,
       bboxPlausible: bboxCheck.plausible,
-      bboxReason: bboxCheck.reason,
-      elbowKindStillNotWriterSupported: !Object.prototype.hasOwnProperty.call(RVM_PRIMITIVE_KIND_CODES, 'elbow')
+      bboxReason: bboxCheck.reason
     },
     payloadSemantics: { bendRadius, tubeRadius, sweepAngleRad },
     requiredVerification: [...RVM_CODE4_ELBOW_EMISSION_CANDIDATE_POLICY.requiredVerification],

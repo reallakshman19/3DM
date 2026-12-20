@@ -1,4 +1,4 @@
-const APP_LOADER_VERSION = 'input-persistent-root-card-20260629-g';
+const APP_LOADER_VERSION = 'input-persistent-root-card-20261219-b';
 const APP_MODULE_URL = `./app.js?v=${APP_LOADER_VERSION}`;
 const CLIP_HOOK_MODULE_URL = `./clip-render-hook.js?v=${APP_LOADER_VERSION}`;
 const FRESH_CLIP_MODULE_URL = `./fresh-clip-controller.js?v=${APP_LOADER_VERSION}`;
@@ -47,7 +47,38 @@ function loadClipRenderHook() { if (window.__3D_MARKUP_CLIP_RENDER_HOOK_READY__)
 function loadCanvasToolModeGuard() { if (window.__3D_MARKUP_CANVAS_TOOL_MODE_GUARD_IMPORT_STARTED__) return; window.__3D_MARKUP_CANVAS_TOOL_MODE_GUARD_IMPORT_STARTED__ = true; import(CANVAS_TOOL_MODE_GUARD_MODULE_URL).catch((error) => { console.warn('[3DMarkupTool] Canvas tool mode guard skipped.', error); }); }
 function loadFreshClipController() { if (window.__3D_MARKUP_FRESH_CLIP_CONTROLLER_IMPORT_STARTED__) return; window.__3D_MARKUP_FRESH_CLIP_CONTROLLER_IMPORT_STARTED__ = true; import(FRESH_CLIP_MODULE_URL).catch((error) => { console.warn('[3DMarkupTool] Fresh clip controller skipped.', error); }); }
 function loadManagedStageJsonUiController() { if (window.__3D_MARKUP_MANAGED_STAGE_JSON_UI_IMPORT_STARTED__) return; window.__3D_MARKUP_MANAGED_STAGE_JSON_UI_IMPORT_STARTED__ = true; Promise.resolve().then(() => import(MANAGED_STAGE_JSON_UI_MODULE_URL)).then(() => Promise.all([import(MANAGED_STAGE_JSON_SAMPLE_MODULE_URL), import(UXML_MOCK_SAMPLE_MODULE_URL)])).then(() => scheduleIdle(loadManagedStageDecorators, 260)).catch((error) => { console.warn('[3DMarkupTool] Managed-stage JSON UI skipped.', error); setRuntimeStatus('Managed-stage UI limited'); }); }
-function loadManagedStageDecorators() { if (window.__3D_MARKUP_MANAGED_STAGE_DECORATORS_IMPORT_STARTED__) return; window.__3D_MARKUP_MANAGED_STAGE_DECORATORS_IMPORT_STARTED__ = true; Promise.resolve().then(() => import(MANAGED_STAGE_VISIBLE_FALLBACK_MODULE_URL)).then(() => import(MANAGED_STAGE_COMPONENT_PRIMITIVE_SYMBOLS_MODULE_URL)).then(() => import(MANAGED_STAGE_INPUTXML_CLASSIFICATION_GUARD_MODULE_URL)).then(() => import(MANAGED_STAGE_GEOMETRY_LEDGER_MODULE_URL)).then(() => import(MANAGED_STAGE_SUPPORT_SOURCE_UI_MODULE_URL)).then(() => import(MANAGED_STAGE_SUPPORT_SOURCE_PREVIEW_MODULE_URL)).then(() => import(MANAGED_STAGE_PROFILE_SUPPORT_SOURCE_BRIDGE_MODULE_URL)).then(() => import(MANAGED_STAGE_SUPPORT_PREVIEW_AUTO_APPLY_MODULE_URL)).then(() => import(MANAGED_STAGE_SUPPORT_UI_VISUAL_CLEANUP_MODULE_URL)).then(() => import(MANAGED_STAGE_SUPPORT_DEBUG_LOG_MODULE_URL)).then(() => import(MANAGED_STAGE_SUPPORT_MAPPER_DIAGNOSTICS_UI_MODULE_URL)).then(() => import(MANAGED_STAGE_ISONOTE_WORKFLOW_UI_MODULE_URL)).then(() => import(MANAGED_STAGE_SUPPORT_SETTINGS_POPUP_UI_MODULE_URL)).catch((error) => { console.warn('[3DMarkupTool] Managed-stage decorator modules skipped.', error); }); }
+function loadManagedStageDecorators() {
+  if (window.__3D_MARKUP_MANAGED_STAGE_DECORATORS_IMPORT_STARTED__) return;
+  window.__3D_MARKUP_MANAGED_STAGE_DECORATORS_IMPORT_STARTED__ = true;
+  const batches = [
+    [
+      MANAGED_STAGE_VISIBLE_FALLBACK_MODULE_URL,
+      MANAGED_STAGE_COMPONENT_PRIMITIVE_SYMBOLS_MODULE_URL,
+      MANAGED_STAGE_INPUTXML_CLASSIFICATION_GUARD_MODULE_URL,
+      MANAGED_STAGE_GEOMETRY_LEDGER_MODULE_URL
+    ],
+    [
+      MANAGED_STAGE_SUPPORT_SOURCE_UI_MODULE_URL,
+      MANAGED_STAGE_SUPPORT_SOURCE_PREVIEW_MODULE_URL,
+      MANAGED_STAGE_PROFILE_SUPPORT_SOURCE_BRIDGE_MODULE_URL,
+      MANAGED_STAGE_SUPPORT_PREVIEW_AUTO_APPLY_MODULE_URL
+    ],
+    [
+      MANAGED_STAGE_SUPPORT_UI_VISUAL_CLEANUP_MODULE_URL,
+      MANAGED_STAGE_SUPPORT_DEBUG_LOG_MODULE_URL,
+      MANAGED_STAGE_SUPPORT_MAPPER_DIAGNOSTICS_UI_MODULE_URL,
+      MANAGED_STAGE_ISONOTE_WORKFLOW_UI_MODULE_URL,
+      MANAGED_STAGE_SUPPORT_SETTINGS_POPUP_UI_MODULE_URL
+    ]
+  ];
+  const runBatch = (urls) => Promise.all(
+    urls.map((url) => import(url).catch((error) => {
+      console.warn(`[3DMarkupTool] Managed-stage decorator skipped (${url}).`, error);
+      return null;
+    }))
+  );
+  batches.reduce((chain, urls) => chain.then(() => runBatch(urls)), Promise.resolve());
+}
 function loadShadowDiagnosticsPanelIfEnabled() { if (window.__3D_MARKUP_SHADOW_DIAGNOSTICS_IMPORT_STARTED__) return; if (!isShadowDiagnosticsMaybeEnabled()) return; window.__3D_MARKUP_SHADOW_DIAGNOSTICS_IMPORT_STARTED__ = true; import(SHADOW_DIAGNOSTICS_BOOTSTRAP_MODULE_URL).then(({ maybeMountShadowDiagnosticsPanel }) => maybeMountShadowDiagnosticsPanel()).catch((error) => { console.warn('[3DMarkupTool] Shadow diagnostics panel skipped.', error); }); }
 function isShadowDiagnosticsMaybeEnabled() { try { const queryEnabled = new URLSearchParams(window.location && window.location.search || '').get('shadowDiagnostics') === '1'; const storageEnabled = window.localStorage && window.localStorage.getItem('3dmt.shadowDiagnostics.enabled') === 'true'; return queryEnabled || storageEnabled; } catch (_) { return false; } }
 function scheduleAfterFirstPaint(callback) { const run = () => { if (typeof requestIdleCallback === 'function') requestIdleCallback(callback, { timeout: APP_BOOT_IDLE_TIMEOUT_MS }); else setTimeout(callback, 80); }; if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(run)); else setTimeout(run, 0); }

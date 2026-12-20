@@ -1,7 +1,7 @@
 import {
   assertContractDryRunResult,
   runPipingContractDryRun
-} from './contract-dry-run.js?v=bust-cache-4';
+} from './contract-dry-run.js';
 
 export const CONTRACT_DRY_RUN_REPORT_SCHEMA = 'ContractDryRunReport.v1';
 

@@ -1,0 +1,112 @@
+================================================================================
+SUPPORT & RESTRAINT GRAPHIC ADAPTER BASIS (SupportGraphicMappingProtocol.v1)
+================================================================================
+
+1. PURPOSE
+   Defines deterministic, coordinate-basis-independent geometry rules for piping
+   supports and restraints across 2D SVG, Three.js / WebGL / GLB, and CAD / RVM.
+
+2. BASIS-INDEPENDENT PIPE & GRAVITY FRAME (NO HARDCODED Y/Z)
+   Input vectors per support record:
+     - pointMm      : [x, y, z] support coordinate in authoring units (mm)
+     - pipeTangent  : unit vector t along host pipe centerline (EP1 -> EP2)
+     - worldUp      : injected gravity-opposing unit vector:
+                        * Three.js / glTF : [0, 1, 0] (Y-up)
+                        * CAD / UXML / RVM: [0, 0, 1] (Z-up)
+   Orthonormal basis derivation (`derivePipeFrame`):
+     - isVertical   = |dot(t, worldUp)| > 0.92
+     - horizontalAxes (perpendicular to worldUp):
+         * Y-up: e1 = [1,0,0] (X), e2 = [0,0,1] (Z)
+         * Z-up: e1 = [1,0,0] (X), e2 = [0,1,0] (Y)
+     - If NON-VERTICAL (horizontal or skewed / sloped run):
+         lateralH = normalize(cross(t, worldUp))   // smooth on skewed 45 deg runs
+         lateralV = normalize(cross(lateralH, t))  // aligned with +worldUp (dot >= 0)
+     - If VERTICAL:
+         lateralH = horizontalAxes[0]
+         lateralV = horizontalAxes[1]
+
+3. CANONICAL SUPPORT FAMILY GEOMETRY RULES
+
+   A) REST
+      - Direction : 1 upward reaction arrow along +worldUp
+      - Tip       : pointMm - worldUp * (OD/2 + gapMm)  [touches bottom OD wall]
+      - Orientation: pointsTowardPipe = true
+      - Color Role: 'rest' (#f8c34a / RVM mat 6)
+
+   B) HOLDDOWN
+      - Direction : 2 opposed arrows along +worldUp and -worldUp
+      - Tips      : pointMm -/+ worldUp * (OD/2 + gapMm) [top & bottom OD walls]
+      - Orientation: pointsTowardPipe = true
+      - Color Role: 'holddown' (#f05ab9 / RVM mat 22)
+
+   C) GUIDE
+      - Non-vertical / skewed pipe: 2 opposed lateral arrows along +lateralH, -lateralH
+        (In Y-up: horizontal X pipe -> +-Z pair; horizontal Z pipe -> +-X pair)
+        (In Z-up: horizontal X pipe -> +-Y pair; horizontal Y pipe -> +-X pair)
+      - Vertical pipe: 4 inward lateral arrows along +e1, -e1, +e2, -e2
+        (In Y-up: +-X and +-Z; in Z-up: +-X and +-Y)
+      - Tips      : pointMm +/- dir * (OD/2 + gapMm), pointing inward toward pipe
+      - Color Role: 'guide' (#18d5c0 / RVM mat 17)
+
+   D) LINE_STOP / LIMIT_STOP (LINE STOP, LIMIT, LIM)
+      - Rule      : Unified axial behavior across LINE STOP, LIMIT, and LIM.
+      - Directions: Pair (+t and -t) UNLESS an explicit signed stop axis exists.
+      - Explicit Sign Convention:
+          * When explicit signed stop axis (+axis / -axis) exists:
+              blockedMotionDir = stop direction
+              arrowTravelDir   = -blockedMotionDir (points back onto stop face)
+              bidirectional    = false
+      - Contact   : Engineering axial tip contact (NO OD/2 radial offset).
+      - Gap       : Visual separation along pipe tangent:
+                      if gapMm == 0 -> sep = 0 (tips touch)
+                      if gapMm > 0  -> raw10x = gapMm * 10
+                                       sep = clamp(raw10x, 0.25 * OD, 2.0 * OD)
+                    Tips sit at center +/- t * (sep / 2).
+      - Color Role: 'axial' (#f2a93b / RVM mat 19)
+
+   E) ANCHOR
+      - Combines:
+          * 2 axial arrows (+t / -t with axial tip contact & lane offset)
+          * Lateral + vertical radial pairs (4 inward arrows in cross-section plane)
+      - Color Role: 'axial'
+
+   F) SINGLE AXIS WITHOUT +/- SIGN
+      - Rule      : Does NOT assume '+' or '-' and does NOT silently emit a signed arrow.
+      - State     : family = 'SINGLE_AXIS_WARNING'
+                    resolutionState = 'UNRESOLVED_SIGN'
+                    popupRequired = true
+      - Geometry  : Emits a warning badge ('!') plus a dashed bidirectional cue along
+                    the parsed axisLineDir so the UI shows WHICH axis lacks a sign.
+      - Color Role: 'warning' (#ff8c73 / RVM mat 11)
+
+   G) CAN SPRING / SPRING CAN / SPRING HANGER
+      - Rule      : SPRING_CAN is kept distinct from SPRING_HANGER (+worldUp above pipe).
+      - Non-vertical pipe: Coil placed along -worldUp outside (OD/2 + gapMm + offset)
+                           with hanger rod/bracket to bottom wall.
+      - Vertical pipe    : Coil placed radially outboard along +lateralH outside
+                           (OD/2 + gapMm) with a horizontal side bracket arm.
+      - Warning   : If spring stiffness/travel/cold load is unresolved,
+                    resolutionState = 'WARNING_INCOMPLETE', popupRequired = true.
+      - Color Role: 'spring' (#d273ff / RVM mat 31)
+
+   H) UNKNOWN_RESTRAINT
+      - State     : popupRequired = true, resolutionState = 'UNKNOWN'
+      - Geometry  : Warning badge ('!') outside pipe circumference; never guesses REST/ANCHOR.
+
+4. RECORD-SCOPED GAP BASIS
+   - Priority: gapMm -> attrs.SUPPORT_GAP_MM -> SUPPORT_GAP -> GAP_MM -> GAP -> *GAP*
+   - Units   : Supports explicit inch suffix (" / in / inch -> * 25.4); default mm.
+   - Sentinel: Values <= 0 (e.g. -1) normalize to 0; bare loads (e.g. "28kN") are ignored.
+   - Isolation: recordScoped = true, carryForward = false. Zero carry-forward or same-node
+     inheritance is allowed between records.
+
+5. TWO-STAGE RESOLVER: CONTACT FIRST, OD*(2/3) SECOND
+   Step 1: Compute exact engineering contact points (OD/2 + radialGap for lateral/vertical;
+           axial tip contact +/- sep/2 for stops).
+   Step 2: Inspect final symbol arrow direction against pipe tangent:
+           isPipeParallel = |dot(arrow.dir, t)| > 0.85
+   Step 3: Apply radial display lane offset ONLY where isPipeParallel === true:
+             laneDistMm = max(OD * (2/3), OD/2 + headRadiusMm * 1.2)
+           Select lane direction per slotIndex avoiding occupiedDirs at shared nodes so
+           REST + LINE_STOP + GUIDE co-located on one node never Z-fight.
+================================================================================

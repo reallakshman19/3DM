@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { COLORS, mat } from './geometry.js?v=bust-cache-4';
+import { COLORS, mat } from './geometry.js';
 import {
   invertSupportAxis,
   normalizeSupportAxisToken,
   supportAxisVector
-} from './support-axis-transform.js?v=bust-cache-4';
+} from './support-axis-transform.js';
 
 export const SUPPORT_MARKER_CONTRACT_SCHEMA = 'SupportMarkerContract.v1';
 export const SUPPORT_MARKER_PRIMITIVE_POLICY_SCHEMA = 'SupportMarkerPrimitivePolicy.v1';
@@ -112,6 +112,8 @@ export function buildSupportMarkerUserData(support, inputExtra) {
     confidence: support?.confidence ?? support?.isonote?.confidence ?? support?.isonoteMatch?.confidence ?? 0,
     warningCode: support?.warningCode || '',
     warningMessage: support?.warningMessage || '',
+    popupRequired: Boolean(support?.popupRequired),
+    userOverridden: Boolean(support?.userOverridden),
     sourcePath: support?.sourcePath || '',
     sourceAttributes,
     sourceAttributesJson: stableJson(sourceAttributes),
@@ -136,7 +138,7 @@ export function buildSupportMarkerGlbObject(support, inputOptions) {
   group.name = support?.supportMarkerId || buildSupportMarkerId(support);
   group.userData = userData;
 
-  const odMm = Math.max(finiteNumber(support?.pipeOdMm, 0), 60);
+  const odMm = markerBaseMm(support);
   const lengthMm = clamp(odMm * 0.34, SUPPORT_MARKER_PRIMITIVE_CAPS.minGlyphSpanMm, SUPPORT_MARKER_PRIMITIVE_CAPS.maxGlyphSpanMm);
   const radiusMm = clamp(odMm * 0.025, SUPPORT_MARKER_PRIMITIVE_CAPS.minBarRadiusMm, SUPPORT_MARKER_PRIMITIVE_CAPS.maxBarRadiusMm);
   const baseRadius = radiusMm * 2.4;
@@ -166,6 +168,35 @@ export function buildSupportMarkerGlbObject(support, inputOptions) {
   return group;
 }
 
+// The marker is drawn against the pipe size (never below 60 mm) and the support scale.
+function markerBaseMm(support, sScale = 1) {
+  return Math.max(finiteNumber(support?.pipeOdMm, 0), 60) * sScale;
+}
+
+// What was drawn, in mm; span and radius also as a share of the size the marker was drawn against.
+export function measureSupportMarkerNodes(supports, nodes, supportScale = 1) {
+  const max = { glyphExtentMm: 0, clusterOffsetMm: 0, primitiveSpanMm: 0, barRadiusMm: 0, spanRatio: 0, radiusRatio: 0 };
+  const grow = (key, value) => { max[key] = Math.max(max[key], value); };
+  nodes.forEach((node, index) => {
+    const center = pointToArray(supports[index]?.positionMm);
+    const baseMm = markerBaseMm(supports[index], supportScale);
+    grow('clusterOffsetMm', lengthOf(sub(node.position, center)));
+    for (const primitive of node.primitives || []) {
+      if (primitive.kind !== 'cylinder') {
+        const sizeMm = primitive.diameter || Math.max(...(primitive.lengths || primitive.size || [0]));
+        grow('glyphExtentMm', lengthOf(sub(primitive.center, center)) + sizeMm / 2);
+        continue;
+      }
+      for (const end of [primitive.startMm, primitive.endMm]) grow('glyphExtentMm', lengthOf(sub(end, center)));
+      grow('primitiveSpanMm', primitive.length);
+      grow('barRadiusMm', primitive.radius);
+      grow('spanRatio', primitive.length / baseMm);
+      grow('radiusRatio', primitive.radius / baseMm);
+    }
+  });
+  return Object.fromEntries(Object.entries(max).map(([key, value]) => [key, Number(value.toFixed(3))]));
+}
+
 export function buildSupportMarkerRvmNode(support, inputOptions) {
   const options = inputOptions && typeof inputOptions === 'object' ? inputOptions : {};
   const rawScale = Number(options.supportScale ?? support?.supportScale);
@@ -180,7 +211,7 @@ export function buildSupportMarkerRvmNode(support, inputOptions) {
   const matKey = /^[+-]?[XYZ]$/.test(familyObj) ? 'LINESTOP' : familyObj;
   const material = options.material || SUPPORT_MATERIALS[matKey] || 31;
   const center = pointToArray(support?.positionMm);
-  const odMm = Math.max(finiteNumber(support?.pipeOdMm, 0), 60);
+  const odMm = markerBaseMm(support);
 
   const pipeAxis = normalizeSupportAxisToken(support?.pipeAxis || '');
   const isVertical = pipeAxis.includes('Z');
@@ -325,7 +356,17 @@ export function supportSymbolRvmPrimitives({ family, displayName, markerId, cent
   };
 
   const pipeDim = pipeAxisToken.replace(/[+-]/g, '');
-  
+
+  // One arrow along a stated direction: beside the pipe when it runs along it, else onto its surface.
+  const oneWayArrow = (axis, role) => {
+    const dir = normalize(arrayVector(axis));
+    const beside = pipeDim === 'Y' ? [1, 0, 0] : up;
+    const tip = axis.slice(-1) === pipeDim
+      ? add(add(center, scale(beside, odMm * 2/3)), scale(dir, -gap * 10))
+      : add(center, scale(dir, -(R + gap)));
+    arrow(dir, tip, role);
+  };
+
   switch (family) {
     case 'REST': {
       arrow(up, add(center, scale(up, -(R + gap))), 'rest-arrow');
@@ -354,6 +395,11 @@ export function supportSymbolRvmPrimitives({ family, displayName, markerId, cent
     }
     case 'LINESTOP':
     case 'LIMIT': {
+      const oneWay = family === 'LINESTOP' && statedOneWayAxis(support);
+      if (oneWay) {
+        oneWayArrow(oneWay, 'linestop-one-way');
+        break;
+      }
       const offsetDir = pipeDim === 'Y' ? [1, 0, 0] : up;
       const offsetPos = add(center, scale(offsetDir, odMm * 2/3));
       arrow(tHat, add(offsetPos, scale(tHat, -gap * 10)), 'linestop-plus');
@@ -391,15 +437,7 @@ export function supportSymbolRvmPrimitives({ family, displayName, markerId, cent
       if (/^[+-]?[XYZ]$/.test(family)) {
         const isSigned = /^[+-]/.test(family);
         const axisStr = isSigned ? family : `+${family}`;
-        const dir = normalize(arrayVector(axisStr));
-        
-        const isAxial = axisStr.replace(/[+-]/g, '') === pipeDim;
-        const offsetDir = pipeDim === 'Y' ? [1, 0, 0] : up;
-        
-        const pos = isAxial ? add(center, scale(offsetDir, odMm * 2/3)) : center;
-        const tipPos = isAxial ? add(pos, scale(dir, -gap * 10)) : add(pos, scale(dir, -(R + gap)));
-        
-        arrow(dir, tipPos, `directional-${family}`);
+        oneWayArrow(axisStr, `directional-${family}`);
         
         if (!isSigned) {
           if (support) support.popupRequired = true;
@@ -458,6 +496,13 @@ export function supportSymbolRvmPrimitives({ family, displayName, markerId, cent
   return out;
 }
 
+// A sign counts only when the source wrote it: by the time an axis is mapped, a plain X reads +X.
+function statedOneWayAxis(support) {
+  const attrs = support?.sourceAttributes || {};
+  const stated = attrs.SUPPORT_AXIS_SOURCE_ORIGINAL ?? attrs[attrs.SUPPORT_AXIS_SOURCE_FIELD] ?? '';
+  return /^\s*[+-]\s*[XYZ]\b/i.test(String(stated)) ? normalizeSupportAxisToken(support.axisCanvas) : '';
+}
+
 export function markerSidesForSupport(support) {
   const family = normalizeSupportFamily(support?.supportFamily || support?.family || support?.FAMILY);
   const axis = normalizeSupportAxisToken(support?.axisCanvas || support?.axisRaw || support?.axisTransform?.canvasAxis || '');
@@ -505,6 +550,8 @@ export function buildSupportMarkerRvmAttributes(support, markerId) {
     ISONOTE_MATCH_CONFIDENCE: String(userData.confidence),
     WARNING_CODE: userData.warningCode,
     WARNING_MESSAGE: userData.warningMessage,
+    POPUP_REQUIRED: String(Boolean(support?.popupRequired)),
+    USER_OVERRIDDEN: String(Boolean(support?.userOverridden)),
     DIAGNOSTICS_JSON: userData.diagnosticsJson,
     TARGET_VIEWER: 'Navisworks',
     RVM_SUPPORT_MARKER_ALLOWED_CODES: '2,8,9',

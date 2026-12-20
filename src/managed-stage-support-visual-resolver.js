@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { mat } from './geometry.js?v=bust-cache-4';
-import { buildSupportMarkerRvmNode } from './support-marker-primitive-policy.js?v=bust-cache-4';
+import { mat } from './geometry.js';
+import { buildSupportMarkerRvmNode } from './support-marker-primitive-policy.js';
 
 const EPS_MM = 0.001;
 const SUPPORT_CONE_RADIAL_SEGMENTS = 8;
@@ -43,7 +43,7 @@ export const MANAGED_STAGE_SUPPORT_VISUAL_POLICY = Object.freeze({
     'LINE_STOP/LIMIT = explicit transformed Canvas axis when supplied, otherwise unsigned axial pair along pipe axis',
     'X/Y/Z/+X/-X/+Y/-Y/+Z/-Z all pass through the same signed-axis transformation path',
     'Unknown ATTA/support family = visible X/fallback symbol, popupRequired=true',
-    'support preview objects are non-raycast overlays so Canvas click selection remains component-safe',
+    'support preview objects can be picked, so a click on a support opens its properties',
     RING_ARTIFACT_POLICY
   ],
   previewGeometry: 'cone-and-can-support-glyphs',
@@ -90,6 +90,7 @@ export function createManagedStageSupportPreviewObject(record, options = {}) {
     pipeOdMm: odMm,
     pipeAxis: visual.pipeAxisSigned || visual.pipeAxis,
     gapMm: visual.gapMm,
+    sourceAttributes: record.sourceAttributes || record.attrs,
     axisCanvas: actionAxis,
     supportActionAxes: visual.supportActionAxes,
     matchedPipeAxis: visual.pipeAxisSigned || visual.pipeAxis

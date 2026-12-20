@@ -1,77 +1,21 @@
-import { parseNativeUxmlXml, stripLeadingBom } from './uxml-native-xml.js?v=bust-cache-7-uxml';
+import { ASME_NPS_OD_MM, DN_OD_MM } from './pipe-sizes.js';
+import { LENGTH_UNIT_FACTORS } from './length-units.js';
+import { parseNativeUxmlXml, stripLeadingBom } from './uxml-native-xml.js';
+import {
+  UxmlAxesError,
+  certainHost,
+  directionsHeld,
+  problems as collectAxesProblems,
+  readAxes,
+  rowProblem
+} from '../vendor/uxml-axes/uxml-axes.mjs';
+
+const CORE_UXML_RESTRAINT_KINDS = new Set(['ANCHOR', 'REST', 'SPRING', 'GUIDE', 'LINESTOP', 'RESTRAINT']);
 
 const DEFAULT_UNITS = Object.freeze({ coordinates: 'MM', bore: 'MM', length: 'MM' });
 
-const LENGTH_UNIT_FACTORS = Object.freeze({
-  MM: 1,
-  MILLIMETER: 1,
-  MILLIMETERS: 1,
-  MILLIMETRE: 1,
-  MILLIMETRES: 1,
-  CM: 10,
-  CENTIMETER: 10,
-  CENTIMETERS: 10,
-  CENTIMETRE: 10,
-  CENTIMETRES: 10,
-  M: 1000,
-  METER: 1000,
-  METERS: 1000,
-  METRE: 1000,
-  METRES: 1000,
-  IN: 25.4,
-  INCH: 25.4,
-  INCHES: 25.4,
-  FT: 304.8,
-  FOOT: 304.8,
-  FEET: 304.8
-});
 
 const SUPPORTED_ROTATION_UNITS = new Set(['DEG', 'DEGREE', 'DEGREES', 'RAD', 'RADIAN', 'RADIANS']);
-
-// ASME B36.10 outside diameters (mm) keyed separately by imperial NPS and metric DN to avoid '20' (DN20 vs NPS 20) collisions.
-const ASME_NPS_OD_MM = Object.freeze({
-  '0.5': 21.3, '1/2': 21.3,
-  '0.75': 26.7, '3/4': 26.7,
-  '1': 33.4,
-  '1.25': 42.2, '1-1/4': 42.2,
-  '1.5': 48.3, '1-1/2': 48.3,
-  '2': 60.3,
-  '2.5': 73.0, '2-1/2': 73.0,
-  '3': 88.9,
-  '4': 114.3,
-  '5': 141.3,
-  '6': 168.3,
-  '8': 219.1,
-  '10': 273.1,
-  '12': 323.9,
-  '14': 355.6,
-  '16': 406.4,
-  '18': 457.2,
-  '20': 508.0,
-  '24': 609.6
-});
-
-const DN_OD_MM = Object.freeze({
-  '15': 21.3,
-  '20': 26.7,
-  '25': 33.4,
-  '32': 42.2,
-  '40': 48.3,
-  '50': 60.3,
-  '65': 73.0,
-  '80': 88.9,
-  '100': 114.3,
-  '125': 141.3,
-  '150': 168.3,
-  '200': 219.1,
-  '250': 273.1,
-  '300': 323.9,
-  '350': 355.6,
-  '400': 406.4,
-  '450': 457.2,
-  '500': 508.0,
-  '600': 609.6
-});
 
 const START_ROLE_PATTERNS = [
   'PIPE_END_1', 'TEE_RUN_IN', 'REDUCER_END_1', 'FLANGE_END_1',
@@ -134,6 +78,29 @@ export function parseUxmlDocument(doc, options = {}) {
   if (!doc || typeof doc !== 'object') {
     throw new Error('Invalid UXML document: expected object.');
   }
+  let axesInfo;
+  try {
+    axesInfo = readAxes(doc);
+  } catch (err) {
+    if (err instanceof UxmlAxesError && err.code === 'AXES_MISSING_INPUTXML') {
+      throw new UxmlAxesError(
+        err.code,
+        'made from an InputXML and does not state which way is up. Convert the InputXML again with a uxml-axes/1 header.axes block.'
+      );
+    }
+    throw err;
+  }
+  let axesContractProblems = [];
+  try {
+    axesContractProblems = collectAxesProblems(doc);
+  } catch {
+    axesContractProblems = [];
+  }
+  const coordinateUnit = String(doc.units?.coordinates || 'MM').trim().toUpperCase();
+  const unitContradiction = axesInfo.stated && LENGTH_UNIT_FACTORS[coordinateUnit] !== 1
+    ? `AXES_UNIT_CONTRADICTION: header.axes states mm but Units.coordinates is "${doc.units.coordinates}"; coordinates are read in ${doc.units.coordinates}.`
+    : null;
+
   const sourceTransport = options.sourceTransport || 'json';
   const schemaVersion = String(doc.schemaVersion || '');
   const isNativeStrict = sourceTransport === 'xml' || schemaVersion === 'uxml-topology-v1';
@@ -225,6 +192,15 @@ export function parseUxmlDocument(doc, options = {}) {
   const omittedItems = [];
   const cornerElbowCandidates = [];
   const warnings = [...unitInfo.errors];
+  const axesDiagnostics = [];
+  if (unitContradiction) {
+    warnings.push(unitContradiction);
+    axesDiagnostics.push({ level: 'warn', code: 'AXES_UNIT_CONTRADICTION', message: unitContradiction });
+  }
+  if (!axesInfo.stated && axesInfo.warning) {
+    warnings.push(axesInfo.warning);
+    axesDiagnostics.push({ level: 'warn', code: 'AXES_NOT_STATED', message: axesInfo.warning });
+  }
   const countsByFamily = {};
 
   for (const component of components) {
@@ -290,6 +266,7 @@ export function parseUxmlDocument(doc, options = {}) {
   });
   warnings.push(...supportResult.warnings);
   omittedItems.push(...supportResult.omittedItems);
+  const supportDiagnostics = supportResult.diagnostics || [];
 
   const elementCount = elements.length;
   const physicalSupportCount = supportResult.physicalSupportCount;
@@ -301,6 +278,14 @@ export function parseUxmlDocument(doc, options = {}) {
     sourceTransport,
     sourceSchemaVersion: schemaVersion,
     sourceProfile: String(doc.profile || ''),
+    axes: {
+      version: axesInfo.stated ? doc.header.axes.version : 'uxml-axes/1',
+      stated: axesInfo.stated,
+      storedUp: '+Z',
+      source: axesInfo.source,
+      warning: axesInfo.warning || null,
+      problems: axesContractProblems
+    },
     units: {
       coordinates: 'MM',
       bore: 'MM',
@@ -318,6 +303,13 @@ export function parseUxmlDocument(doc, options = {}) {
       schemaVersion,
       profile: String(doc.profile || ''),
       transport: sourceTransport,
+      axes: {
+        stated: axesInfo.stated,
+        storedUp: '+Z',
+        source: axesInfo.source,
+        warning: axesInfo.warning || null,
+        problems: axesContractProblems
+      },
       sourceUnits: unitInfo.sourceUnits,
       normalizedUnits: { coordinates: 'MM', length: 'MM', bore: 'MM' },
       sourceCounts: {
@@ -333,6 +325,7 @@ export function parseUxmlDocument(doc, options = {}) {
       trimmedPipeCount: elbowResult.trimmedPipeCount,
       physicalSupportCount,
       restraintCount,
+      notUnderstoodRestraintCount: supportResult.restraints.filter((r) => r.notUnderstood).length,
       declaredConnectionCount: connectionAudit.declared.length,
       advisoryAssociationCount: connectionAudit.advisory.length,
       omittedItems,
@@ -340,6 +333,8 @@ export function parseUxmlDocument(doc, options = {}) {
     },
     diagnostics: [
       ...(doc.diagnostics || []),
+      ...axesDiagnostics,
+      ...supportDiagnostics,
       ...omittedItems.map((item) => ({ level: 'warn', code: 'UXML_ITEM_OMITTED', componentId: item.id, reason: item.reason }))
     ],
     rawUxml: doc
@@ -570,9 +565,13 @@ function buildElement(component, segment, from, to, anchors, ports, pipelineByRe
   const ep2PointMm = ep2Anchor && pointFrom(ep2Anchor.point) ? scalePoint(pointFrom(ep2Anchor.point), unitInfo.coordFactor) : null;
   const cpPointMm = cpAnchor && pointFrom(cpAnchor.point) ? scalePoint(pointFrom(cpAnchor.point), unitInfo.coordFactor) : null;
   const branchPointMm = branchAnchor && pointFrom(branchAnchor.point) ? scalePoint(pointFrom(branchAnchor.point), unitInfo.coordFactor) : null;
-
   const rawAttributes = { ...(component.rawAttributes || {}) };
   const routeId = component.rawAttributes?.routeId || component.rawAttributes?.ROUTE_ID || '';
+  const authoredOperatorDir = pointFrom(
+    component.operatorDir
+    ?? component.derived?.engineeringGeometry?.operatorDir
+    ?? rawAttributes.operatorDir
+  );
 
   const props = {
     id,
@@ -615,6 +614,8 @@ function buildElement(component, segment, from, to, anchors, ports, pipelineByRe
     branchPointMm,
     cpAnchorId: cpAnchor?.id || '',
     branchAnchorId: branchAnchor?.id || '',
+    untrimmedDeltaMm: [dx, dy, dz],
+    ...(authoredOperatorDir ? { operatorDir: authoredOperatorDir } : {}),
     wallThickness: rawValue(geomInfo.wallThicknessMm ?? rawAttributes.WALL_THICK ?? rawAttributes.WALL_THICKNESS ?? component.normalized?.wallThickness),
     materialThickness: rawValue(geomInfo.wallThicknessMm ?? rawAttributes.WALL_THICK ?? rawAttributes.WALL_THICKNESS ?? component.normalized?.wallThickness),
     material: rawValue(rawAttributes.MTXX || rawAttributes.MATERIAL || rawAttributes.MATERIAL_NAME || component.normalized?.material),
@@ -1096,6 +1097,7 @@ function reconcileUxmlSupports({ doc, components, anchors, ports, segments, elem
   const supportEntriesByCompId = new Map();
   const supportEntriesById = new Map();
   const warnings = [];
+  const diagnostics = [];
   const omittedItems = [];
 
   for (const sup of doc.supports || []) {
@@ -1130,7 +1132,18 @@ function reconcileUxmlSupports({ doc, components, anchors, ports, segments, elem
     }
 
     const node = ensureNode(anchorId, null, `support "${physicalId || component?.id}"`);
-    const hostInfo = resolveSupportHost(support, component, segments, elementByCompId, elementBySegId, warnings);
+    const hostInfo = resolveSupportHost(
+      support,
+      component,
+      components,
+      anchors,
+      ports,
+      elementByCompId,
+      elementBySegId,
+      unitInfo,
+      warnings,
+      diagnostics
+    );
 
     const rawRestraints = [];
     if (Array.isArray(support?.restraints) && support.restraints.length) {
@@ -1147,6 +1160,7 @@ function reconcileUxmlSupports({ doc, components, anchors, ports, segments, elem
         kind: support?.supportKind || support?.type || component?.normalized?.supportKind || component?.type || fallbackRaw.SUPPORT_KIND || fallbackRaw.CMPSUPTYPE || 'REST',
         frame: fallbackRaw.FRAME || 'GLOBAL',
         direction: fallbackRaw.DIRECTION || fallbackRaw.AXIS || '',
+        unilateral: fallbackRaw.UNILATERAL !== undefined ? !/^(false|0|no|n)?$/i.test(String(fallbackRaw.UNILATERAL).trim()) : true,
         gap: fallbackRaw.CMPSUPGAP ?? fallbackRaw.GAP_MM ?? fallbackRaw.GAP ?? support?.gapMm ?? null
       });
     }
@@ -1155,13 +1169,10 @@ function reconcileUxmlSupports({ doc, components, anchors, ports, segments, elem
     const rawCompAttrs = component?.rawAttributes || {};
 
     rawRestraints.forEach((r, idx) => {
-      const family = classifySupportFamily(
-        r?.family || r?.kind || r?.type || support?.supportKind || support?.type || component?.normalized?.supportKind || rawCompAttrs.SUPPORT_KIND || component?.type
-      );
-      const axisVec = resolveRestraintAxisVector(family, r, hostInfo);
       const gapMm = resolveGapMm(r, support, rawCompAttrs, unitInfo.lengthFactor);
       const restraintLabel = rawRestraints.length > 1 ? `${physicalId || component?.id}#${idx + 1}` : (physicalId || component?.id || `UXML_SUPPORT_${node.id}`);
       const tag = component?.name || component?.refNo || rawCompAttrs.SUPPORT_TAG || support?.name || physicalId;
+      const resolved = resolveUxmlRestraintRow(r, support, component, physicalId, hostInfo, warnings, diagnostics);
 
       restraints.push({
         id: restraintLabel,
@@ -1173,20 +1184,30 @@ function reconcileUxmlSupports({ doc, components, anchors, ports, segments, elem
         sourceMode: 'ACTUAL_UXML',
         node: node.id,
         displayNodeLabel: node.displayNodeLabel || node.id,
-        typeCode: family,
-        rawType: r?.kind || r?.type || support?.supportKind || support?.type || component?.type || family,
-        family,
-        axis: axisVec.axisLabel,
+        typeCode: resolved.family,
+        rawType: r?.kind || r?.type || support?.supportKind || support?.type || component?.type || resolved.family,
+        family: resolved.family,
+        axis: resolved.axisLabel,
         frame: upper(r?.frame || ''),
         direction: upper(r?.direction || ''),
-        sign: r?.sign || (r?.unilateral ? '+' : 'UNKNOWN'),
-        unilateral: Boolean(r?.unilateral),
+        vector: r?.vector || null,
+        heldDirections: resolved.heldDirections,
+        pushDirection: resolved.heldDirections[0] || null,
+        sign: resolved.sign,
+        unilateral: resolved.unilateral,
+        bidirectional: resolved.bidirectional,
+        notUnderstood: resolved.notUnderstood,
+        popupRequired: resolved.popupRequired,
+        problemCode: resolved.problemCode,
+        rowProblem: resolved.rowProblemText,
+        warningText: resolved.warningText,
+        uxmlRow: r || null,
         loadText: r?.loadText || rawCompAttrs.LOAD || null,
         gapMm,
         stiffness: r?.stiffness ?? null,
-        xCos: axisVec.x,
-        yCos: axisVec.y,
-        zCos: axisVec.z,
+        xCos: resolved.primaryVec.x,
+        yCos: resolved.primaryVec.y,
+        zCos: resolved.primaryVec.z,
         hostComponentId: hostInfo.componentId,
         hostSegmentId: hostInfo.segmentId,
         hostStationMm: hostInfo.stationMm,
@@ -1212,66 +1233,217 @@ function reconcileUxmlSupports({ doc, components, anchors, ports, segments, elem
     processPhysicalSupport(sup, comp);
   }
 
-  return { restraints, physicalSupportCount, warnings, omittedItems };
+  return { restraints, physicalSupportCount, warnings, diagnostics, omittedItems };
 }
 
-function resolveSupportHost(support, component, segments, elementByCompId, elementBySegId, warnings) {
+function resolveSupportHost(support, component, components, anchors, ports, elementByCompId, elementBySegId, unitInfo, warnings, diagnostics) {
+  const physicalId = String(support?.id || component?.supportId || component?.id || 'SUPPORT');
   const candidates = support?.hostCandidates || [];
-  const explicit = candidates.filter((h) => ['EXACT_SOURCE', 'EXPLICIT_ENGINEERING'].includes(upper(h.confidence)));
-  if (!explicit.length) {
-    return { componentId: '', segmentId: '', stationMm: null, distanceMm: null, confidence: candidates.length ? upper(candidates[0].confidence) : '', tangent: null, odMm: null };
+  let explicitHost = null;
+  try {
+    explicitHost = certainHost(support || { id: physicalId, hostCandidates: candidates });
+  } catch (err) {
+    const code = err?.code || 'SUPPORT_HOST_NOT_UNIQUE';
+    const msg = err?.message || `${physicalId}: multiple certain hosts declared`;
+    warnings.push(msg);
+    diagnostics.push({ level: 'warn', code, componentId: physicalId, message: msg });
+    return {
+      componentId: '',
+      segmentId: '',
+      stationMm: null,
+      distanceMm: null,
+      confidence: 'CONFLICT_MULTIPLE_CERTAIN',
+      tangent: null,
+      pipeVector: null,
+      odMm: null,
+      hostErrorCode: code,
+      hostErrorMessage: msg
+    };
   }
-  const h = explicit[0];
-  const hostEl = elementBySegId.get(String(h.segmentId || '')) || elementByCompId.get(String(h.componentId || '')) || null;
-  if (!hostEl) {
-    warnings.push(`Support "${support?.id || component?.id}" references missing or unexported host "${h.componentId || h.segmentId}".`);
-    return { componentId: String(h.componentId || ''), segmentId: String(h.segmentId || ''), stationMm: numberOrNull(h.stationMm), distanceMm: numberOrNull(h.distanceMm), confidence: upper(h.confidence), tangent: null, odMm: null };
+
+  if (!explicitHost) {
+    return {
+      componentId: '',
+      segmentId: '',
+      stationMm: null,
+      distanceMm: null,
+      confidence: candidates.length ? upper(candidates[0].confidence) : '',
+      tangent: null,
+      pipeVector: null,
+      odMm: null,
+      hostErrorCode: '',
+      hostErrorMessage: ''
+    };
   }
-  const len = Math.hypot(hostEl.dx, hostEl.dy, hostEl.dz);
-  const tangent = len > 1e-8 ? [hostEl.dx / len, hostEl.dy / len, hostEl.dz / len] : null;
+
+  const hostEl = elementBySegId.get(String(explicitHost.segmentId || ''))
+    || elementByCompId.get(String(explicitHost.componentId || ''))
+    || null;
+
+  let pipeVector = null;
+  if (hostEl) {
+    const delta = Array.isArray(hostEl.props?.untrimmedDeltaMm)
+      ? hostEl.props.untrimmedDeltaMm
+      : [hostEl.dx, hostEl.dy, hostEl.dz];
+    const len = Math.hypot(delta[0], delta[1], delta[2]);
+    if (len > 1e-8) {
+      pipeVector = { x: delta[0], y: delta[1], z: delta[2] };
+    }
+  } else if (explicitHost.componentId) {
+    const hostComp = components.find((c) => String(c.id || '') === String(explicitHost.componentId));
+    if (hostComp) {
+      const ep1 = findRoleAnchor(hostComp, 'START', anchors, ports);
+      const ep2 = findRoleAnchor(hostComp, 'END', anchors, ports);
+      const p1 = pointFrom(ep1?.point);
+      const p2 = pointFrom(ep2?.point);
+      if (p1 && p2) {
+        const p1Mm = scalePoint(p1, unitInfo.coordFactor);
+        const p2Mm = scalePoint(p2, unitInfo.coordFactor);
+        const delta = [p2Mm[0] - p1Mm[0], p2Mm[1] - p1Mm[1], p2Mm[2] - p1Mm[2]];
+        if (Math.hypot(delta[0], delta[1], delta[2]) > 1e-8) {
+          pipeVector = { x: delta[0], y: delta[1], z: delta[2] };
+        }
+      }
+    }
+  }
+
+  if (!hostEl && !pipeVector) {
+    const msg = `Support "${physicalId}" references missing or unexported host "${explicitHost.componentId || explicitHost.segmentId}".`;
+    warnings.push(msg);
+    diagnostics.push({ level: 'warn', code: 'UXML_HOST_MISSING', componentId: physicalId, message: msg });
+    return {
+      componentId: String(explicitHost.componentId || ''),
+      segmentId: String(explicitHost.segmentId || ''),
+      stationMm: numberOrNull(explicitHost.stationMm),
+      distanceMm: numberOrNull(explicitHost.distanceMm),
+      confidence: upper(explicitHost.confidence),
+      tangent: null,
+      pipeVector: null,
+      odMm: null,
+      hostErrorCode: '',
+      hostErrorMessage: ''
+    };
+  }
+
+  const len = pipeVector ? Math.hypot(pipeVector.x, pipeVector.y, pipeVector.z) : 0;
+  const tangent = len > 1e-8 ? [pipeVector.x / len, pipeVector.y / len, pipeVector.z / len] : null;
   return {
-    componentId: String(h.componentId || hostEl.sourceComponent?.id || ''),
-    segmentId: String(h.segmentId || hostEl.sourceSegment?.id || ''),
-    stationMm: numberOrNull(h.stationMm),
-    distanceMm: numberOrNull(h.distanceMm),
-    confidence: upper(h.confidence),
+    componentId: String(explicitHost.componentId || hostEl?.sourceComponent?.id || ''),
+    segmentId: String(explicitHost.segmentId || hostEl?.sourceSegment?.id || ''),
+    stationMm: numberOrNull(explicitHost.stationMm),
+    distanceMm: numberOrNull(explicitHost.distanceMm),
+    confidence: upper(explicitHost.confidence),
     tangent,
-    odMm: positiveFinite(hostEl.props?.odMm ?? hostEl.props?.bore)
+    pipeVector,
+    odMm: hostEl ? positiveFinite(hostEl.props?.odMm ?? hostEl.props?.bore) : null,
+    hostErrorCode: '',
+    hostErrorMessage: ''
   };
 }
 
-function resolveRestraintAxisVector(family, restraint, hostInfo) {
-  const frame = upper(restraint?.frame);
-  const dir = upper(restraint?.direction || restraint?.axis);
-  if (family === 'ANCHOR') {
-    return { x: 0, y: 0, z: 1, axisLabel: 'ALL_DOFS' };
+function resolveUxmlRestraintRow(restraint, support, component, physicalId, hostInfo, warnings, diagnostics) {
+  const notUnderstoodResult = (problemCode, message, rawRow = restraint) => {
+    const note = `${physicalId || component?.id || 'SUPPORT'}: ${message}`;
+    warnings.push(note);
+    diagnostics.push({ level: 'warn', code: problemCode, componentId: physicalId || component?.id || '', message });
+    return {
+      family: 'UNKNOWN_RESTRAINT',
+      axisLabel: upper(rawRow?.direction || rawRow?.axis || 'UNKNOWN'),
+      heldDirections: [],
+      primaryVec: { x: 0, y: 0, z: 1 },
+      sign: 'UNKNOWN',
+      unilateral: Boolean(rawRow?.unilateral),
+      bidirectional: false,
+      notUnderstood: true,
+      popupRequired: true,
+      problemCode,
+      rowProblemText: message,
+      warningText: message
+    };
+  };
+
+  const prob = rowProblem(restraint);
+  if (prob) {
+    return notUnderstoodResult('UXML_RESTRAINT_NOT_UNDERSTOOD', prob);
   }
-  if (frame === 'GLOBAL') {
-    if (dir === 'X' || dir.endsWith('X')) return { x: 1, y: 0, z: 0, axisLabel: dir.startsWith('-') || dir.startsWith('+') ? dir : 'GLOBAL_X' };
-    if (dir === 'Y' || dir.endsWith('Y')) return { x: 0, y: 1, z: 0, axisLabel: dir.startsWith('-') || dir.startsWith('+') ? dir : 'GLOBAL_Y' };
-    if (dir === 'Z' || dir.endsWith('Z')) return { x: 0, y: 0, z: 1, axisLabel: dir.startsWith('-') || dir.startsWith('+') ? dir : 'GLOBAL_Z' };
+
+  const kindUpper = upper(restraint?.kind);
+  if (!CORE_UXML_RESTRAINT_KINDS.has(kindUpper)) {
+    return notUnderstoodResult(
+      'RESTRAINT_NOT_CONVERTED',
+      `Restraint kind "${restraint?.kind || 'UNKNOWN'}" is kept unchanged and not converted.`
+    );
   }
-  if (frame === 'PIPE' && hostInfo?.tangent) {
-    const [tx, ty, tz] = hostInfo.tangent;
-    if (dir.includes('AXIAL')) return { x: tx, y: ty, z: tz, axisLabel: 'PIPE_AXIAL' };
-    if (dir.includes('LATERAL')) {
-      const ref = Math.abs(tz) < 0.9 ? [0, 0, 1] : [0, 1, 0];
-      const cx = ty * ref[2] - tz * ref[1];
-      const cy = tz * ref[0] - tx * ref[2];
-      const cz = tx * ref[1] - ty * ref[0];
-      const clen = Math.hypot(cx, cy, cz) || 1;
-      return { x: cx / clen, y: cy / clen, z: cz / clen, axisLabel: 'PIPE_LATERAL' };
+
+  if (upper(restraint?.frame) === 'PIPE' && hostInfo?.hostErrorCode === 'SUPPORT_HOST_NOT_UNIQUE') {
+    return notUnderstoodResult('SUPPORT_HOST_NOT_UNIQUE', hostInfo.hostErrorMessage || 'Multiple certain hosts defined');
+  }
+
+  let held;
+  try {
+    held = directionsHeld(restraint, hostInfo?.pipeVector || null);
+  } catch (err) {
+    return notUnderstoodResult(err?.code || 'RESTRAINT_DIRECTION_UNKNOWN', err?.message || String(err));
+  }
+
+  const heldDirections = held.map((v) => [v.x, v.y, v.z]);
+  const primaryVec = held[0] || { x: 0, y: 0, z: 1 };
+  const unilateral = Boolean(restraint.unilateral);
+  const bidirectional = !unilateral;
+  const dirUpper = upper(restraint.direction);
+
+  let family = 'AXIS_RESTRAINT';
+  let axisLabel = dirUpper || 'GLOBAL_Z';
+  let sign = unilateral ? '+' : '±';
+
+  if (kindUpper === 'ANCHOR') {
+    family = 'ANCHOR';
+    axisLabel = 'ALL_DOFS';
+    sign = '±';
+  } else if (kindUpper === 'REST') {
+    family = 'REST';
+    axisLabel = unilateral ? 'GLOBAL_Z' : '±Z';
+    sign = unilateral ? '+' : '±';
+  } else if (kindUpper === 'SPRING') {
+    family = 'SPRING';
+    axisLabel = 'GLOBAL_Z';
+    sign = unilateral ? '+' : '±';
+  } else if (kindUpper === 'GUIDE') {
+    family = 'GUIDE';
+    axisLabel = 'PIPE_LATERAL';
+    sign = '±';
+  } else if (kindUpper === 'LINESTOP') {
+    family = 'LINE_STOP';
+    axisLabel = 'PIPE_AXIAL';
+    sign = '±';
+  } else if (kindUpper === 'RESTRAINT') {
+    family = 'AXIS_RESTRAINT';
+    if (dirUpper === 'CUSTOM') {
+      axisLabel = 'CUSTOM';
+      sign = '±';
+    } else if (dirUpper.endsWith('+') || dirUpper.endsWith('-')) {
+      sign = dirUpper.endsWith('-') ? '-' : '+';
+      axisLabel = `${sign}${dirUpper[0]}`;
+    } else {
+      sign = '±';
+      axisLabel = dirUpper;
     }
   }
-  if (dir === 'X' || dir === '+X' || dir === '-X') return { x: 1, y: 0, z: 0, axisLabel: dir };
-  if (dir === 'Y' || dir === '+Y' || dir === '-Y') return { x: 0, y: 1, z: 0, axisLabel: dir };
-  if (dir === 'Z' || dir === '+Z' || dir === '-Z') return { x: 0, y: 0, z: 1, axisLabel: dir };
-  if (family === 'REST' || family === 'HOLDDOWN' || family === 'SPRING') {
-    return { x: 0, y: 0, z: 1, axisLabel: dir || 'GLOBAL_Z' };
-  }
-  if (family === 'GUIDE') return { x: 0, y: 1, z: 0, axisLabel: dir || 'PIPE_LATERAL' };
-  if (family === 'LINE_STOP') return { x: 1, y: 0, z: 0, axisLabel: dir || 'PIPE_AXIAL' };
-  return { x: 0, y: 1, z: 0, axisLabel: dir || 'PIPE_AXIAL' };
+
+  return {
+    family,
+    axisLabel,
+    heldDirections,
+    primaryVec,
+    sign,
+    unilateral,
+    bidirectional,
+    notUnderstood: false,
+    popupRequired: false,
+    problemCode: '',
+    rowProblemText: null,
+    warningText: ''
+  };
 }
 
 function resolveGapMm(restraint, support, rawAttrs, lengthFactor) {
@@ -1442,7 +1614,8 @@ function classifySupportFamily(value) {
   if (t.includes('LIMIT')) return 'LIMIT_STOP';
   if (t.includes('LINE') || t.includes('STOP') || /\bLS\b/.test(t)) return 'LINE_STOP';
   if (t.includes('SPRING') || t.includes('HANGER')) return 'SPRING';
-  if (t.includes('REST') || /\bBP\b/.test(t)) return 'REST';
+  if (t === 'RESTRAINT' || t.startsWith('RESTRAINT_AXIS')) return 'AXIS_RESTRAINT';
+  if (t === 'REST' || t === 'RESTRAINT_REST' || t.includes('REST') || /\bBP\b/.test(t)) return 'REST';
   return t || 'AXIS_RESTRAINT';
 }
 

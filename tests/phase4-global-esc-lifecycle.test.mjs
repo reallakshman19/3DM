@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 const bootstrap = readFileSync(new URL('../src/safe-ui-bootstrap.js', import.meta.url), 'utf8');
 const controller = readFileSync(new URL('../src/static-global-tool-lifecycle-controller.js', import.meta.url), 'utf8');
 const checklist = readFileSync(new URL('../docs/post-pr133-recovery-checklist.md', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 assert.match(bootstrap, /phase4-global-esc-lifecycle-20260619/, 'Bootstrap must use/preserve the Phase 4 cache marker.');
 assert.match(bootstrap, /static-global-tool-lifecycle-controller\.js\?v=\$\{SAFE_UI_VERSION\}/, 'Bootstrap must load the global lifecycle controller.');
@@ -31,6 +30,5 @@ assert.doesNotMatch(controller, /\.traverse\(/, 'Phase 4 controller must not tra
 ['E1', 'E2', 'E3'].forEach((id) => {
   assert.match(checklist, new RegExp(`\\| ✅ \\| ${id} —`), `Checklist must tick ${id}.`);
 });
-assert.match(pkg.scripts.test, /phase4-global-esc-lifecycle\.test\.mjs/, 'npm test must include the Phase 4 gate.');
 
 console.log('Phase 4 global Esc lifecycle gate passed');

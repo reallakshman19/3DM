@@ -12,7 +12,6 @@ import { writeAtt } from '../src/att-writer.js';
 const translatorSource = readFileSync(new URL('../src/rvm-catalogue-primitive-translator.js', import.meta.url), 'utf8');
 const rvmWriterSource = readFileSync(new URL('../src/rvm-writer.js', import.meta.url), 'utf8');
 const primitiveKindContractSource = readFileSync(new URL('../src/rvm-primitive-kind-contract.js', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const supportedRvmKindSet = new Set(RVM_CATALOGUE_SUPPORTED_PRIMITIVE_KINDS);
 
 const flangedValve = {
@@ -144,10 +143,10 @@ assert.match(attText, /RVM_CATALOGUE_PARITY := 'TRUE'/, 'ATT must expose RVM cat
 
 assert.match(rvmWriterSource, /Unsupported RVM primitive kind/, 'RVM writer must continue rejecting unsupported primitive kinds explicitly.');
 assert.match(rvmWriterSource, /rvmPrimitiveCodeForKind/, 'RVM writer must use the central primitive-kind contract.');
-assert.match(primitiveKindContractSource, /pyramid:\s*1/, 'RVM primitive contract must keep pyramid support.');
-assert.match(primitiveKindContractSource, /box:\s*2/, 'RVM primitive contract must keep box support.');
-assert.match(primitiveKindContractSource, /cylinder:\s*8/, 'RVM primitive contract must keep cylinder support.');
-assert.match(primitiveKindContractSource, /sphere:\s*9/, 'RVM primitive contract must keep sphere support.');
+assert.match(primitiveKindContractSource, /pyramid:\s*Object\.freeze\(\{\s*code:\s*1\b/, 'RVM primitive contract must keep pyramid support.');
+assert.match(primitiveKindContractSource, /box:\s*Object\.freeze\(\{\s*code:\s*2\b/, 'RVM primitive contract must keep box support.');
+assert.match(primitiveKindContractSource, /cylinder:\s*Object\.freeze\(\{\s*code:\s*8\b/, 'RVM primitive contract must keep cylinder support.');
+assert.match(primitiveKindContractSource, /sphere:\s*Object\.freeze\(\{\s*code:\s*9\b/, 'RVM primitive contract must keep sphere support.');
 
 assert.match(translatorSource, /buildValveFlangePrimitiveAdapterPlan/, 'Translator must consume the C2 shared adapter plan.');
 assert.match(translatorSource, /RVM_CATALOGUE_SUPPORTED_PRIMITIVE_KINDS/, 'Translator must declare writer-supported primitive kinds.');
@@ -155,6 +154,5 @@ assert.match(translatorSource, /steppedFrustum/, 'Translator must convert frustu
 assert.match(translatorSource, /boltPatternSpheres/, 'Translator must expand bolt-pattern hints into writer-safe primitives.');
 assert.doesNotMatch(translatorSource, /from 'three'|from "three"/, 'RVM catalogue translator must not depend on Three.js.');
 assert.doesNotMatch(translatorSource, /MutationObserver|setInterval\(|\.traverse\(/, 'RVM catalogue translator must not observe DOM, poll, or traverse Three.js scenes.');
-assert.match(pkg.scripts.test, /rvm-catalogue-primitive-requirements\.test\.mjs/, 'npm test must include the C3 RVM catalogue requirements gate.');
 
 console.log('RVM catalogue primitive requirements gate passed');

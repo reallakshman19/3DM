@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { rebuildControlsForUp, viewDirectionFor } from './view-up.js';
 import { createIcons, icons } from 'lucide';
-import { runAppConversionController } from './app-run-conversion-controller.js?v=bust-cache-4';
-import { createTextPlane } from './geometry.js?v=bust-cache-4';
-import { DEFAULT_ISONOTE, DEFAULT_LINE_NO } from './parser.js?v=bust-cache-4';
+import { runAppConversionController } from './app-run-conversion-controller.js';
+import { createTextPlane } from './geometry.js';
+import { buildSupportResolutionSectionHtml } from './support-resolution-ui-helper.js';
+import { DEFAULT_ISONOTE, DEFAULT_LINE_NO } from './parser.js';
 
 const el = (id) => document.getElementById(id);
 const hasInputFocus = () => ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
@@ -64,7 +66,7 @@ scene.add(state.measureGroup);
 const camera = new THREE.PerspectiveCamera(48, viewer.clientWidth / viewer.clientHeight, 0.01, 10000);
 camera.position.set(14, 10, 16);
 
-const controls = new OrbitControls(camera, renderer.domElement);
+let controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.rotateSpeed = 0.62;
@@ -74,21 +76,25 @@ controls.screenSpacePanning = true;
 controls.target.set(0, 0, 0);
 applyControlMode('select');
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0x242833, 1.55));
+// Lights and grid stand on the model's vertical axis: they turn with it, the model does not.
+const surroundings = new THREE.Group();
+surroundings.name = 'SURROUNDINGS';
+scene.add(surroundings);
+surroundings.add(new THREE.HemisphereLight(0xffffff, 0x242833, 1.55));
 const keyLight = new THREE.DirectionalLight(0xffffff, 1.75);
 keyLight.position.set(8, 14, 9);
-scene.add(keyLight);
+surroundings.add(keyLight);
 const fillLight = new THREE.DirectionalLight(0xbdd7ff, 0.72);
 fillLight.position.set(-11, 7, -8);
-scene.add(fillLight);
+surroundings.add(fillLight);
 const rimLight = new THREE.DirectionalLight(0x79e5ff, 0.45);
 rimLight.position.set(2, 6, -14);
-scene.add(rimLight);
+surroundings.add(rimLight);
 
 const grid = new THREE.GridHelper(48, 48, 0x4b6179, 0x2d3d50);
 grid.name = 'grid';
 grid.visible = true;
-scene.add(grid);
+surroundings.add(grid);
 
 const axes = new THREE.AxesHelper(2.5);
 axes.name = 'axes';
@@ -351,6 +357,7 @@ function setModelScene(newScene, mode) {
   state.scene = newScene;
   state.previewMode = mode || state.previewMode;
   scene.add(modelRoot);
+  setViewUp(modelRoot.userData?.upAxis === '+Z' ? '+Z' : '+Y');
   updateUiState();
   fitView();
   applyColorBy();
@@ -364,6 +371,14 @@ function setModelScene(newScene, mode) {
       rendererReady: Boolean(runtime.renderer)
     }
   }));
+}
+
+function setViewUp(upAxis) {
+  const next = rebuildControlsForUp(OrbitControls, controls, upAxis);
+  if (next === controls) return;
+  controls = next;
+  surroundings.rotation.x = upAxis === '+Z' ? Math.PI / 2 : 0;
+  publishViewerRuntime('camera:view-up');
 }
 
 function fitView() {
@@ -399,7 +414,7 @@ function fitBox(box, direction) {
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
   const radius = Math.max(size.x, size.y, size.z, 1);
-  const dir = direction.clone().normalize();
+  const dir = viewDirectionFor(camera, direction).normalize();
   camera.position.copy(center).add(dir.multiplyScalar(radius * 1.18));
   camera.near = Math.max(0.01, radius / 1200);
   camera.far = Math.max(1000, radius * 20);
@@ -727,6 +742,7 @@ function propertySections(info) {
         ['Warning', data.warningText || data.WARNING_TEXT || 'N/A'],
         ['Popup Required', String(Boolean(data.popupRequired || data.POPUP_REQUIRED === 'true'))]
       ])),
+      buildSupportResolutionSectionHtml(data, { escapeHtml }),
       section('Raw Metadata', false, rows(Object.entries(data)))
     ];
   }
@@ -767,6 +783,7 @@ function propertySections(info) {
         ['Warning Code', data.warningCode || data.WARNING_CODE || 'N/A'],
         ['Warning Message', data.warningMessage || data.WARNING_MESSAGE || 'N/A']
       ])),
+      buildSupportResolutionSectionHtml(data, { escapeHtml }),
       section('Raw Metadata', false, rows(Object.entries(data)))
     ];
   }
@@ -1194,6 +1211,22 @@ window.__viewerApi = {
   },
   getModelRoot() {
     return modelRoot || state.scene || scene || null;
+  },
+  selectObject(target) {
+    if (!target) {
+      clearSelection();
+      return null;
+    }
+    const selectable = findSelectableObject(target) || target;
+    const data = findUserData(selectable);
+    state.selected = selectable;
+    state.selectedData = data;
+    setPropsDrawer(true);
+    showProperties(data);
+    updateSelectionHelper(selectable);
+    updateStatusBar();
+    dispatchSelectionChanged('selection:api');
+    return data;
   }
 };
 window.__THREED_MARKUP_VIEWER__ = window.__viewerApi;

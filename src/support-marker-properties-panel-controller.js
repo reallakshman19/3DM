@@ -1,3 +1,5 @@
+import { buildSupportResolutionSectionHtml } from './support-resolution-ui-helper.js';
+
 const SUPPORT_MARKER_PANEL_SCHEMA = 'SupportMarkerPropertiesPanelController.v1';
 
 if (document.readyState === 'loading') {
@@ -63,6 +65,7 @@ export function renderSupportMarkerProperties(data, object) {
     ${section('Diagnostics', false, rows([
       ['Popup Required', String(Boolean(raw.popupRequired || visual.popupRequired))], ['Warning Code', firstText(raw.warningCode, raw.WARNING_CODE, 'N/A')], ['Warning Message', firstText(raw.warningMessage, raw.WARNING_MESSAGE, visual.popupReason, 'N/A')], ['Diagnostics', stableJson(diagnostics)]
     ]))}
+    ${buildSupportResolutionSectionHtml({ ...raw, popupRequired: Boolean(raw.popupRequired || visual.popupRequired), warningMessage: firstText(raw.warningMessage, raw.WARNING_MESSAGE, visual.popupReason, '') }, { escapeHtml })}
   `;
   return true;
 }

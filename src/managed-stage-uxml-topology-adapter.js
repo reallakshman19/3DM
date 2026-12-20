@@ -1,5 +1,6 @@
-import { parseManagedStageProfile } from './managed-stage-profile-parser.js?v=bust-cache-4';
-import { resolveExplicitManagedStageBendDetails } from './managed-stage-explicit-bend-details.js?v=bust-cache-4';
+import { parseManagedStageProfile } from './managed-stage-profile-parser.js';
+import { resolveExplicitManagedStageBendDetails } from './managed-stage-explicit-bend-details.js';
+import { axesBlock } from '../vendor/uxml-axes/uxml-axes.mjs';
 
 export const MANAGED_STAGE_UXML_TOPOLOGY_SCHEMA = 'managed-stage-uxml-topology/v1';
 export const MANAGED_STAGE_TOPOLOGY_AUDIT_SCHEMA = 'managed-stage-topology-audit/v1';
@@ -14,13 +15,18 @@ export function buildManagedStageUxmlTopologyDocument(sourceTextOrJson, options 
     ? parseManagedStageProfile(sourceTextOrJson)
     : parseManagedStageProfile(JSON.stringify(sourceTextOrJson));
   const sourceName = options.sourceName || profile.source || 'managed-stage-json';
+  // This document keeps the coordinates of its source. Staged JSON made from an InputXML may be Y up, so it
+  // must not claim the stored Z-up axes; its format makes readAxes() refuse it as a UXML.
+  const fromInputXml = [profile.schema, profile.source, profile.converter, profile.geometryRecords[0]?.attributes?.SOURCE_FORMAT]
+    .some((value) => /INPUT[_-]?XML/i.test(String(value || '')));
   const doc = {
     schema: MANAGED_STAGE_UXML_TOPOLOGY_SCHEMA,
     profile: 'MANAGED-STAGE-UXML-TOPOLOGY-FULL',
     sourceKind: 'stagedJson',
     sourceName,
+    header: fromInputXml ? {} : { axes: axesBlock('STAGED_JSON', '+Z') },
     units: profile.units || { coordinates: 'MM', bore: 'MM', length: 'MM' },
-    sources: [{ id: 'SRC-1', format: 'STAGED_JSON', path: sourceName, name: sourceName, role: 'PRIMARY' }],
+    sources: [{ id: 'SRC-1', format: fromInputXml ? 'INPUTXML_STAGED_JSON' : 'STAGED_JSON', path: sourceName, name: sourceName, role: 'PRIMARY' }],
     components: [],
     anchors: [],
     ports: [],
@@ -182,7 +188,7 @@ export function buildManagedStageUniversalTopoGraph(doc, options = {}) {
   }
   // Only set ok=false for internal disconnections: ports that share a topology node with at
   // least one other component's port (i.e., something should connect there but doesn't).
-  // Open terminals â€” ports whose node has only a single port (genuine pipe end) â€” are
+  // Open terminals — ports whose node has only a single port (genuine pipe end) — are
   // expected in isometric piping systems and must not poison the ok flag.
   const internalDisconnected = out.disconnected.filter((item) => {
     const port = out.ports.find((p) => p.id === item.portId);

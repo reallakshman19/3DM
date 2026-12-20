@@ -19,6 +19,7 @@ export function buildNewCoreCylinderRuntimePilotPlan(input, options = {}) {
 }
 
 function populatedPlan(base, rows, errors) {
+  if (!errors.length && rows.cylinders.length === 0) errors.push('nothing to export');
   const subsetReady = errors.length === 0;
   return { ...base, subsetReady, plannedCylinderCount: rows.cylinders.length, excludedTorusCount: rows.toruses.length, excludedFlangeCount: rows.flanges.length, blockedValveCount: rows.blockedValves.length, deferredSupportCount: rows.deferredSupports.length, cylinderPrimitives: rows.cylinders.map(copy), excludedItems: excludedItems(rows), sourceTrace: sourceTrace(rows), warnings: rows.toruses.length || rows.flanges.length ? ['Bends and flanges remain excluded from Phase 13 cylinder-only runtime artifact generation.'] : [], errors: errors };
 }

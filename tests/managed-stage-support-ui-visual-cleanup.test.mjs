@@ -42,9 +42,7 @@ assert.equal(closedCylinder.geometry.type, 'BoxGeometry', 'support round cylinde
 assert.equal(closedCylinder.userData.supportCylinderReplacedByBoxPrism, true);
 assert.equal(closedCylinder.userData.supportRingArtifactRemoved, true);
 assert.equal(springCoil.geometry.type, 'TorusGeometry', 'real Spring Can coils must remain visible rings/coils');
-assert.equal(typeof closedCone.raycast, 'function');
-assert.equal(closedCone.userData.supportPreviewPickingDisabled, true);
-assert.equal(closedCylinder.userData.supportPreviewPickingDisabled, true);
-assert.equal(springCoil.userData.supportPreviewPickingDisabled, true);
+for (const part of [closedCone, closedCylinder, springCoil]) assert.notEqual(part.userData.supportPreviewPickingDisabled, true, 'a click on a support opens its properties');
+assert.match(result.pickingPolicy, /raycast-enabled/);
 
 console.log('managed-stage support UI visual cleanup ringless regression passed');

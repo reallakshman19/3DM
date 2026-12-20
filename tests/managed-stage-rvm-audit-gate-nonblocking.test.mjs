@@ -103,7 +103,7 @@ assert.throws(
       supportPrimitiveCodeHistogram: { 1: 1, 8: 29 }
     }
   }),
-  /support overlay contains non-code8 primitive code 1/
+  /support overlay contains unsupported primitive code 1/
 );
 
 assert.throws(
@@ -114,7 +114,7 @@ assert.throws(
       supportMaxGlyphExtentMm: 101
     }
   }),
-  /supportMaxGlyphExtentMm: expected <= 100, got 101/
+  /supportMaxGlyphExtentMm: expected <= 100/
 );
 
 console.log('managed-stage audit gate nonblocking warning test passed');

@@ -1,7 +1,7 @@
 import { auditCatalogueBinding } from '../catalogue/catalogue-binder.js';
 import { compileResolvedPrimitiveModelToExportModels } from '../export-models/export-model-compilers.js';
 import { buildGeometryResolutionAudit, resolvePlantGraphGeometry } from '../geometry/geometry-solver.js';
-import { convertManagedStageJsonToPlantGraph } from '../importers/managed-stage-to-plant-graph.js?v=bust-cache-5-object-points';
+import { convertManagedStageJsonToPlantGraph } from '../importers/managed-stage-to-plant-graph.js';
 import { buildPrimitiveCompilationAudit, compileResolvedGeometryToPrimitives } from '../primitives/primitive-compiler.js';
 import { buildNewCorePipeBendRuntimePilotAudit } from './new-core-pipe-bend-runtime-audit.js';
 import { buildNewCorePipeBendRuntimePilotPlan } from './new-core-pipe-bend-runtime-pilot.js';

@@ -1,0 +1,75 @@
+================================================================================
+VALVE, FLANGE & FITTING GRAPHIC ADAPTER BASIS (ComponentGraphicMappingProtocol.v1)
+================================================================================
+
+1. PURPOSE
+   Provides unified, span-preserving geometric rules for line-resident piping
+   components across 2D SVG schematics, Three.js / GLB, and CAD / RVM exports.
+
+2. INLINE SPAN CONSERVATION ([0, L])
+   - Endpoints : EP1 -> EP2, unit direction dir = normalize(EP2 - EP1), L = |EP2 - EP1|
+   - Hard Rule : Inline primitives MUST continuously cover [0, L] without gaps or
+                 centerline overlap (`validateComponentSpanContinuity`).
+   - Elbows    : Bent runs preserve EP1 -> CP -> EP2 centerline arc geometry and rely
+                 on upstream pipe trimming when miter/elbow cutback applies.
+
+3. 3-TIER DIMENSION PRECEDENCE AUDIT
+   Every physical dimension resolves strictly in order:
+     Tier 1 ('EXPLICIT')              : Authored source geometry fields
+                                        (odMm, flangeOdMm, flangeThicknessMm, cpPointMm,
+                                        valveOverallHeightMm, valveHandwheelDiaMm,
+                                        smallOdMm, branchOdMm, bendRadiusMm, etc.)
+     Tier 2 ('CATALOGUE')             : Dimensional standard / NPS table when supplied
+     Tier 3 ('PROPORTIONAL_FALLBACK') : Clamped ratios of pipe odMm and face-to-face L
+   Each dimension is recorded in `dimensionsAudit.<field>.source`.
+
+4. DETERMINISTIC OPERATOR & ORIENTATION RULES
+   - Asymmetric Valve CP : When cpPointMm projects inside (0, L), valve body/bonnet/stem
+                           anchor at the projected CP station (clamped clear of end
+                           flanges) instead of assuming midpoint L/2.
+   - Gravity-Projected Operator Direction (`resolveOperatorDirection`):
+       1. Use authored explicit operatorDir (projected orthogonal to tangent) if supplied.
+       2. On non-vertical runs: project worldUp perpendicular to dir (`frame.lateralV`).
+       3. On vertical runs (|dot(dir, worldUp)| > 0.92): use deterministic primary
+          horizontal axis `frame.lateralH` so stems never flip arbitrarily on +/-Z runs.
+   - Check Valve Flow Direction: Reads `flowDirection` ('REVERSE' inverts dir -> -dir).
+
+5. SUBTYPE TAXONOMY & END-PREP SEPARATION
+   Component End Prep ('FLANGED' | 'BUTTWELD' | 'WAFER' | 'THREADED' | 'SOCKET') is
+   tracked separately from Valve Body / Operator Subtype:
+
+   Subtype          | 3D Solid Body + Operator                | 2D Schematic / ISO SVG
+   -----------------+-----------------------------------------+-----------------------------
+   VALVE_GATE       | Cylindrical chest + necks + bonnet +    | Bowtie triangles + T-stem /
+   VALVE_GENERIC    |   stem + 12-seg wheel / Torus           |   handwheel bar
+   VALVE_GLOBE      | Cylindrical chest + bonnet + wheel      | Bowtie + filled center dot + stem
+   VALVE_BALL       | Sphere ball + seats + necks + 90-deg    | Bowtie + hollow center circle +
+   VALVE_PLUG       |   lever (or handwheel if dia explicit)  |   L-lever
+   VALVE_CHECK      | Tapered body + top cap + flow arrow     | Filled triangle + stop bar '|>'
+   VALVE_BUTTERFLY  | Narrow wafer disc + stem + lever/gear   | Center wafer bar + disc + lever
+   VALVE_CONTROL    | Chest + bonnet + diaphragm actuator     | Bowtie + stem + half-circle dome
+
+   Flanges:
+   - FLANGE_WELD_NECK / FLANGE_SLIP_ON / FLANGE_GENERIC:
+       * Single oriented flange places plate + raised face at explicit matingFace
+         ('EP1' vs 'EP2') and tapered weld-neck hub on the opposite pipe side.
+   - FLANGE_PAIR: Symmetric hubs + twin discs separated by central gasket gap.
+   - FLANGE_BLIND: Full-span closing plate + optional raised face & bolt ring.
+   - Optional bolts (`flangeBoltCount` >= 4) placed radially at BCD only in
+     `engineering_3d` tier.
+
+6. REDUCERS, TEES, OLETS & ELBOWS
+   - REDUCER (Concentric / Eccentric): Single frustum (RVM snout) across [0, L] from
+     start radius to end radius with eccentric radial shear offset (`offsetXMm`/`offsetYMm`).
+   - TEE: Inline run cylinder [0, L] + crotch sphere at CP + tapered branch saddle + branch body.
+   - OLET: Tapered frustum/snout saddle from header surface toward outlet branch.
+   - ELBOW: Quadratic curve / circular arc primitive (`ep1 -> cp -> ep2`) with bend radius.
+
+7. DETAIL TIERS (`detailTier`)
+   - 'engineering_3d' : Full body, raised face, hubs, bolts (if count >= 4), bonnet, stem,
+                        handwheel/lever/actuator/flow-arrow.
+   - 'compact_5p'     : Strictly inline silhouette (<= 5 parts for flanged valve, <= 2 for
+                        weld-neck flange) with no stems, handwheels, or bolts (compatible
+                        with StagedJSON / lightweight AVEVA Review budgets).
+   - 'schematic_2d'   : Preserves schematicHints for SVG CAD symbol rendering alongside IR.
+================================================================================

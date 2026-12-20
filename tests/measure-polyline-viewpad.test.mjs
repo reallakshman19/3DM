@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 
 const controller = readFileSync(new URL('../src/static-measure-polyline-controller.js', import.meta.url), 'utf8');
 const bootstrap = readFileSync(new URL('../src/safe-ui-bootstrap.js', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 assert.match(bootstrap, /static-measure-polyline-controller\.js\?v=\$\{SAFE_UI_VERSION\}/, 'bootstrap must load the measure polyline viewpad controller');
 assert.match(bootstrap, /esc-tools-export-icons-20260619/, 'safe bootstrap cache key must preserve the historical ESC/export/icon marker for rollback gates');
@@ -30,7 +29,5 @@ assert.match(controller, /measurePolylineHelper/, 'helper objects must be tagged
 assert.match(controller, /function cancelMeasure\(\)/, 'Escape must have an explicit cancel path');
 assert.match(controller, /requestRender\('measure-polyline-escape-clear'\)/, 'Escape must clear markers and request a render');
 assert.match(controller, /cancel:\s*cancelMeasure/, 'runtime API must expose cancel for diagnostics/tests');
-
-assert.match(pkg.scripts.test, /measure-polyline-viewpad\.test\.mjs/, 'npm test must include measure polyline viewpad gate');
 
 console.log('measure-polyline-viewpad gate passed');

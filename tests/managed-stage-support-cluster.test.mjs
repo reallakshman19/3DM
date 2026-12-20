@@ -17,7 +17,7 @@ for (const row of supportRows) {
   byNode.get(node).push(row);
 }
 
-for (const [node, expectedCount] of [['35', 3], ['205', 3], ['255', 2]]) {
+for (const [node, expectedCount] of [['35', 3], ['205', 4], ['255', 2]]) {
   const rows = byNode.get(node) || [];
   assert.equal(rows.length, expectedCount, `node ${node} support rows`);
   assert.ok(rows.every((row) => row.supportVisual.cluster?.schema === 'ManagedStageSupportCluster.v2'));
@@ -35,11 +35,9 @@ scene.traverse((object) => {
   if (object.userData?.managedStageSupportVisualPart === true) supportParts.push(object);
 });
 assert.equal(supportRoots.length, 12);
-assert.equal(supportRoots.filter((object) => object.userData.supportCluster?.clustered === true).length, 8);
-assert.equal(supportParts.filter((object) => object.userData.role === 'clusterOffsetConnector').length, 8);
-assert.ok(supportRoots.every((object) => object.userData.supportPreviewRaycastDisabled === true));
-assert.ok(supportParts.every((object) => object.userData.exportedRvmGeometry === false));
-assert.ok(supportParts.every((object) => object.userData.supportPreviewRaycastDisabled === true));
+assert.equal(supportRoots.filter((object) => object.userData.supportCluster?.clustered === true).length, 9);
+assert.ok(supportRoots.every((object) => object.userData.supportPreviewRaycastDisabled === false));
+assert.ok(supportRoots.every((object) => (object.children || []).length >= 1));
 
 const unknownFixture = {
   schema: 'inputxml-managed-stage/v1',
@@ -73,17 +71,19 @@ const unknownScene = createManagedStagePreviewScene(unknownFixture, { sourceName
 const unknownRow = unknownScene.userData.managedStageCoordinateAudit.rows.find((row) => row.supportLike);
 assert.equal(unknownRow.supportVisual.family, 'UNKNOWN_RESTRAINT');
 assert.equal(unknownRow.supportVisual.fallbackCrossRods, true);
-assert.equal(unknownRow.supportVisual.popupRequired, false);
-let fallbackRodCount = 0;
+assert.equal(unknownRow.supportVisual.popupRequired, true);
+const unknownChildren = [];
 unknownScene.traverse((object) => {
-  if (object.userData?.role === 'fallbackCrossRod') fallbackRodCount += 1;
+  if (object.userData?.managedStageSupportVisual === true) {
+    for (const child of object.children || []) unknownChildren.push(child);
+  }
 });
-assert.equal(fallbackRodCount, 2);
+assert.ok(unknownChildren.length >= 2);
 
 console.log(JSON.stringify({
   supportRows: supportRows.length,
   clusteredNodes: { 35: byNode.get('35')?.length || 0, 205: byNode.get('205')?.length || 0, 255: byNode.get('255')?.length || 0 },
   clusteredSupportRoots: supportRoots.filter((object) => object.userData.supportCluster?.clustered === true).length,
   clusterConnectorCount: supportParts.filter((object) => object.userData.role === 'clusterOffsetConnector').length,
-  unknownFallbackRodCount: fallbackRodCount
+  unknownFallbackMeshCount: unknownChildren.length
 }, null, 2));

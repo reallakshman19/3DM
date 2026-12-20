@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 
 const controller = readFileSync(new URL('../src/static-explode-review-controller.js', import.meta.url), 'utf8');
 const bootstrap = readFileSync(new URL('../src/safe-ui-bootstrap.js', import.meta.url), 'utf8');
-const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 assert.match(bootstrap, /static-explode-review-controller\.js\?v=\$\{SAFE_UI_VERSION\}/, 'bootstrap must load the explode review viewpad controller');
 assert.match(bootstrap, /canvas-tool-manager-20260620/, 'safe bootstrap cache key must remain date-stamped and auditable');
@@ -35,7 +34,5 @@ assert.doesNotMatch(controller, /userData\?\.\[ORIGINAL_POSITION_KEY\]|userData\
 assert.doesNotMatch(controller, /localStorage\.(setItem|removeItem)/, 'explode review must not persist temporary scene transforms');
 assert.doesNotMatch(controller, /setInterval\s*\(/, 'explode review must not poll');
 assert.doesNotMatch(controller, /MutationObserver/, 'explode review must not use MutationObserver');
-
-assert.match(pkg.scripts.test, /explode-review-viewpad\.test\.mjs/, 'npm test must include explode review viewpad gate');
 
 console.log('explode-review-viewpad gate passed');

@@ -1,31 +1,33 @@
-import { writeAtt } from './att-writer.js?v=bust-cache-4';
-import { assertRvmChunkHierarchy } from './rvm-chunk-hierarchy-validator.js?v=bust-cache-4';
-import { buildRvmAxisBasis, normalizeRvmAxisBasis } from './rvm-axis-basis-policy.js?v=bust-cache-4';
-import { assertRvmMaterialLayerContract } from './rvm-material-layer-contract.js?v=bust-cache-4';
-import { assertRvmMaterialTableContract } from './rvm-material-table-contract.js?v=bust-cache-4';
-import { scanRvmPrimitivePayloads } from './rvm-primitive-payload-decoder.js?v=bust-cache-4';
-import { auditManagedStageRvmPayloadSemantics } from './managed-stage-rvm-payload-semantics-audit.js?v=bust-cache-4';
-import { auditManagedStageRvmGeometry } from './managed-stage-rvm-geometry-audit.js?v=bust-cache-4';
-import { auditManagedStageRvmElbows } from './managed-stage-rvm-elbow-audit.js?v=bust-cache-4';
-import { auditManagedStageRvmVisualGapWarnings } from './managed-stage-rvm-visual-gap-warning-audit.js?v=bust-cache-4';
-import { summarizeManagedStageRvmAudit } from './managed-stage-rvm-audit-summary.js?v=bust-cache-4';
-import { writeRvm } from './rvm-writer.js?v=bust-cache-4';
-import { evaluateRvmCode4ElbowEmissionCandidate } from './rvm-code4-elbow-emission-candidate-policy.js?v=bust-cache-4';
-import { assertManagedStageRvmAuditGate } from './managed-stage-rvm-audit-gate.js?v=bust-cache-4';
-import { assertManagedStageTopologyProofGate } from './managed-stage-topology-audit-gate.js?v=bust-cache-4';
-import { buildManagedStageRvmExportModel } from './managed-stage-rvm-export-model.js?v=bust-cache-7-uxml';
-import { parseManagedStageProfile } from './managed-stage-profile-parser.js?v=bust-cache-4';
-import { parseStagedJsonSourceContract } from './stagedjson-source-contract.js?v=bust-cache-4';
-import { auditManagedStageTopology } from './managed-stage-topology-audit.js?v=bust-cache-4';
+import { writeAtt } from './att-writer.js';
+import { assertRvmChunkHierarchy } from './rvm-chunk-hierarchy-validator.js';
+import { buildRvmAxisBasis, normalizeRvmAxisBasis } from './rvm-axis-basis-policy.js';
+import { assertRvmMaterialLayerContract } from './rvm-material-layer-contract.js';
+import { assertRvmMaterialTableContract } from './rvm-material-table-contract.js';
+import { scanRvmPrimitivePayloads } from './rvm-primitive-payload-decoder.js';
+import { auditManagedStageRvmPayloadSemantics } from './managed-stage-rvm-payload-semantics-audit.js';
+import { auditManagedStageRvmGeometry } from './managed-stage-rvm-geometry-audit.js';
+import { auditManagedStageRvmElbows } from './managed-stage-rvm-elbow-audit.js';
+import { auditManagedStageRvmVisualGapWarnings } from './managed-stage-rvm-visual-gap-warning-audit.js';
+import { summarizeManagedStageRvmAudit } from './managed-stage-rvm-audit-summary.js';
+import { writeRvm } from './rvm-writer.js';
+import { evaluateRvmCode4ElbowEmissionCandidate } from './rvm-code4-elbow-emission-candidate-policy.js';
+import { assertManagedStageRvmAuditGate } from './managed-stage-rvm-audit-gate.js';
+import { assertManagedStageTopologyProofGate } from './managed-stage-topology-audit-gate.js';
+import { buildManagedStageRvmExportModel } from './managed-stage-rvm-export-model.js';
+import { parseManagedStageProfile } from './managed-stage-profile-parser.js';
+import { parseStagedJsonSourceContract } from './stagedjson-source-contract.js';
+import { auditManagedStageTopology } from './managed-stage-topology-audit.js';
 import {
   applyManagedStageSupportBasisToContract,
   resolveManagedStageSupportBasisOptions
-} from './managed-stage-support-basis-contract.js?v=bust-cache-4';
+} from './managed-stage-support-basis-contract.js';
 import {
   assertManagedStageRvmStitchManifest,
   buildManagedStageRvmStitchManifest
-} from './managed-stage-rvm-stitch-manifest.js?v=bust-cache-7-uxml';
-import { applyRvmPostAxisTransform } from './rvm-post-axis-transform.js?v=bust-cache-4';
+} from './managed-stage-rvm-stitch-manifest.js';
+import { applyRvmPostAxisTransform } from './rvm-post-axis-transform.js';
+import { exportModelToGraphicIrList } from './graphic-mapping/model-bridge.js';
+import { applySupportOverridesToStagedContract } from './graphic-mapping/support-overrides.js';
 
 export const MANAGED_STAGE_CODE4_RVM_OPTIONS = Object.freeze({
   experimentalRvmPrimitiveCodes: ['code4-elbow'],
@@ -42,7 +44,8 @@ export function convertManagedStageJsonToRvmAtt(sourceText, options = {}) {
     isonoteText: supportBasisOptions.isonoteText || '',
     supportMapperConfig: supportBasisOptions.supportMapperConfig || {}
   });
-  const sourceContract = applyManagedStageSupportBasisToContract(rawSourceContract, supportBasisOptions);
+  const basisSourceContract = applyManagedStageSupportBasisToContract(rawSourceContract, supportBasisOptions);
+  const { sourceContract, applied: supportOverridesApplied } = applySupportOverridesToStagedContract(basisSourceContract, options.supportOverrides);
   const topology = auditManagedStageTopology(profile.geometryRecords);
   const writerOptions = {
     ...MANAGED_STAGE_CODE4_RVM_OPTIONS,
@@ -149,6 +152,22 @@ export function convertManagedStageJsonToRvmAtt(sourceText, options = {}) {
   audit.managedStageTopologyProofGate = warningOnlyGate('ManagedStageTopologyProofGate', () => assertManagedStageTopologyProofGate(audit, options.strictAuditExpectations || {}), writerOptions);
   audit.managedStageStrictGate = warningOnlyGate('ManagedStageRvmAuditGate', () => assertManagedStageRvmAuditGate(audit, options.strictAuditExpectations || {}), writerOptions);
   audit.rvmAuditSummary = summarizeManagedStageRvmAudit(audit);
+  const graphicProtocol = exportModelToGraphicIrList({
+    profile,
+    sourceContract,
+    exportModel: previewExportModel,
+    sourceKind: 'stagedJson'
+  }, {
+    supportScale: options.supportScale ?? 1,
+    detailTier: 'compact_5p',
+    overridesPreApplied: true
+  });
+  audit.supportOverridesApplied = supportOverridesApplied;
+  audit.graphicMappingProtocol = {
+    ...graphicProtocol.summary,
+    defaultSvgView: graphicProtocol.defaultSvgView,
+    worldUp: graphicProtocol.worldUp
+  };
   return {
     profile,
     sourceContract,
@@ -156,6 +175,7 @@ export function convertManagedStageJsonToRvmAtt(sourceText, options = {}) {
     previewExportModel,
     rvmExportModel,
     transformedExportModel: rvmExportModel,
+    graphicProtocol,
     rvm,
     att,
     audit
@@ -170,13 +190,13 @@ export function assertManagedStagePrimitivePayloadCompatibility(primitives = [],
     const code = Number(primitive.code);
     codeCounts[code] = (codeCounts[code] || 0) + 1;
     statusCounts[primitive.compatibilityStatus || 'unknown'] = (statusCounts[primitive.compatibilityStatus || 'unknown'] || 0) + 1;
-    if ([7, 8, 9].includes(code) && primitive.supportedForEmission === true) continue;
+    if ([2, 7, 8, 9].includes(code) && primitive.supportedForEmission === true) continue;
     if (code === 1 && primitive.emittedKind === 'pyramid' && primitive.lengthMatchesKnownLayout) continue;
     if (code === 4 && evaluateRvmCode4ElbowEmissionCandidate(primitive, options).experimentalEmissionCandidateAllowed) continue;
     rejected.push(primitive);
   }
   if (rejected.length && options.warningOnlyManagedStageGates !== true) throw new Error(`Managed-stage RVM rejected primitive code(s): ${rejected.map((p) => p.code).join(', ')}`);
-  return { schema: 'ManagedStageRvmPrimitivePayloadContract.v3', primitiveCount: primitives.length, allowedPrimitiveCodes: [1, 4, 7, 8, 9], forbiddenPrimitiveCodesPresent: [2, 5, 6, 11].filter((code) => codeCounts[code]), unsupportedPrimitivePayloadsPresent: rejected.length > 0, warningOnlyUnsupportedPrimitivePayloads: rejected.map((primitive) => ({ code: primitive.code, bodyLength: primitive.bodyLength })), codeCounts, statusCounts };
+  return { schema: 'ManagedStageRvmPrimitivePayloadContract.v3', primitiveCount: primitives.length, allowedPrimitiveCodes: [1, 2, 4, 7, 8, 9], forbiddenPrimitiveCodesPresent: [5, 6, 11].filter((code) => codeCounts[code]), unsupportedPrimitivePayloadsPresent: rejected.length > 0, warningOnlyUnsupportedPrimitivePayloads: rejected.map((primitive) => ({ code: primitive.code, bodyLength: primitive.bodyLength })), codeCounts, statusCounts };
 }
 
 function auditExplicitManagedStageCode4BendEmission(exportModel = {}, primitivePayloadContract = {}, torusOrientationAssumptions = []) {

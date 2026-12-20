@@ -19,20 +19,35 @@
       "sourceItemId": "PIPE-X",
       "primitiveKind": "CYLINDER",
       "primitiveCode": 8,
-      "center": [-300, -100, 200],
-      "axis": [-0.8, 0, 0.6],
+      "center": [
+        -300,
+        -100,
+        200
+      ],
+      "axis": [
+        -0.8,
+        0,
+        0.6
+      ],
       "lengthMm": 500,
       "radiusMm": 25,
       "diameterMm": 50,
       "wallMm": 5,
       "basis": "navis-review",
       "transformPolicy": "final-review-transform.v1",
+      "resolver": "straightPipeCylinderPrimitive.v1",
+      "geometryStatus": "primitiveResolved",
       "sourceRef": "fixture/PIPE-X"
     }
   ],
+  "testByteEligiblePrimitives": [],
+  "flangeTestByteEligiblePrimitives": [],
   "blockedExports": [],
   "deferredExports": [],
   "sourceRefs": [
-    { "sourceType": "final-review-transform-fixture", "name": "final-review-transform-policy.input.resolved-primitive-model.json" }
+    {
+      "sourceType": "final-review-transform-fixture",
+      "name": "final-review-transform-policy.input.resolved-primitive-model.json"
+    }
   ]
 }

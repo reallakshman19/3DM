@@ -1,3 +1,7 @@
+import { readInputXmlRestraints, resolveInputXmlAxes } from './inputxml-axes.js';
+import { modelUpAxis } from './model-up-axis.js';
+import { parseXmlDocument } from './xml-lite.js';
+
 export const DEFAULT_ISONOTE = `NODE,ISONOTE
 35,:/PS-123 :ISONOTE 'REST(28kN), GUIDE(6kN),LINE STOP(15kN)'
 130,:ISONOTE 'REST NOT DEFINED, SINGLE AXIS Z'
@@ -55,9 +59,14 @@ export function parseIsonoteSideload(text = '') {
 }
 
 export function parseInputXml(xmlText, sideloads = {}) {
-  const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
-  const err = doc.querySelector('parsererror');
-  if (err) throw new Error(`Invalid XML: ${err.textContent.slice(0, 220)}`);
+  const doc = parseXmlDocument(xmlText);
+  const pipingElements = Array.from(doc.getElementsByTagName('PIPINGELEMENT'));
+  if (!pipingElements.length) {
+    throw Object.assign(
+      new Error('INPUTXML_NO_PIPING: no PIPINGELEMENT found, so this XML is not a CAESAR II InputXML.'),
+      { code: 'INPUTXML_NO_PIPING' }
+    );
+  }
 
   const lineMap = parseLineNoSideload(sideloads.lineNoText || DEFAULT_LINE_NO);
   const isonoteMap = parseIsonoteSideload(sideloads.isonoteText || DEFAULT_ISONOTE);
@@ -72,7 +81,6 @@ export function parseInputXml(xmlText, sideloads = {}) {
   const nodes = new Map();
   const compCtx = {};
   let fallbackCursor = { x: 0, y: 0, z: 0 };
-  const pipingElements = Array.from(doc.getElementsByTagName('PIPINGELEMENT'));
 
   function ensureNode(id, pos) {
     const key = String(Number(id));
@@ -129,19 +137,53 @@ export function parseInputXml(xmlText, sideloads = {}) {
 
   annotateSingleFlangeTopology(elements);
 
-  const restraints = Array.from(doc.getElementsByTagName('RESTRAINT')).map((r, i) => ({
+  const rawRestraints = Array.from(doc.getElementsByTagName('RESTRAINT')).map((r, i) => ({
     id: `INPUTXML_RESTRAINT_${i + 1}`,
     source: 'InputXML',
     node: String(Number(attr(r, 'NODE', '0'))),
     typeCode: attr(r, 'TYPE', ''),
     rawType: attr(r, 'TYPE', ''),
     gapMm: parseGapValue(attr(r, 'GAP', '')),
-    xCos: num(attr(r, 'XCOSINE', '0')),
-    yCos: num(attr(r, 'YCOSINE', '0')),
-    zCos: num(attr(r, 'ZCOSINE', '0'))
+    xCosine: attr(r, 'XCOSINE', ''),
+    yCosine: attr(r, 'YCOSINE', ''),
+    zCosine: attr(r, 'ZCOSINE', '')
   }));
+  const modelTag = doc.getElementsByTagName('PIPINGMODEL')[0] || null;
+  const axes = resolveInputXmlAxes({
+    north: modelTag ? { x: attr(modelTag, 'NORTH_X', ''), y: attr(modelTag, 'NORTH_Y', ''), z: attr(modelTag, 'NORTH_Z', '') } : null,
+    types: rawRestraints.map((r) => r.typeCode),
+    userUp: sideloads.sourceUp
+  });
+  const restraints = readInputXmlRestraints(rawRestraints, { up: axes.up, elements });
+  const notUnderstood = restraints.filter((r) => r.notUnderstood);
+  const warnings = [
+    ...(axes.warning ? [axes.warning] : []),
+    ...notUnderstood.map((r) => `Node ${r.node}: ${r.warningText}`)
+  ];
 
-  return { doc, elements, nodes, restraints, lineMap, isonoteMap };
+  return {
+    doc,
+    elements,
+    nodes,
+    restraints,
+    lineMap,
+    isonoteMap,
+    verticalAxis: axes.up,
+    plantNorth: axes.plantNorth,
+    inputXmlAudit: {
+      verticalAxis: axes.up,
+      verticalAxisBasis: axes.basis,
+      plantNorth: axes.plantNorth,
+      restraintCount: restraints.length,
+      skippedEmptyRestraintCount: rawRestraints.length - restraints.length,
+      notUnderstoodRestraintCount: notUnderstood.length,
+      warnings
+    },
+    diagnostics: [
+      ...(axes.warning ? [{ level: 'warn', code: 'INPUTXML_UP_UNKNOWN', message: axes.warning }] : []),
+      ...notUnderstood.map((r) => ({ level: 'warn', code: r.problemCode, componentId: r.id, message: r.warningText }))
+    ]
+  };
 }
 
 function annotateSingleFlangeTopology(elements) {
@@ -223,6 +265,7 @@ function loadFromClause(clause) {
 export function parseIsonoteExpectedRecords(model, options = {}) {
   const records = [];
   const decision = options.singleAxisDecision || 'warning';
+  const up = modelUpAxis(model);
   for (const [node, note] of model.isonoteMap.entries()) {
     const upper = note.toUpperCase();
     const negRest = /REST\s+NOT\s+DEFINED|NO\s+REST|WITHOUT\s+REST/.test(upper);
@@ -233,19 +276,19 @@ export function parseIsonoteExpectedRecords(model, options = {}) {
       const c = clause.toUpperCase();
       const gapMm = parseGapFromText(clause);
       if (/REST\s*\(/.test(c) && !negRest) {
-        records.push(baseRec(node, note, 'REST', '+Y', loadFromClause(clause), gapMm));
+        records.push(baseRec(node, note, 'REST', up, loadFromClause(clause), gapMm));
       }
       if (/\bGUIDE\b/.test(c) && !negGuide) {
         records.push(baseRec(node, note, 'GUIDE', 'LATERAL_DERIVED', loadFromClause(clause), gapMm));
       }
       if (/LINE\s*STOP/.test(c) && !negLineStop) {
-        records.push(baseRec(node, note, 'LINE_STOP', 'PIPE_AXIAL_Â±', loadFromClause(clause), gapMm));
+        records.push(baseRec(node, note, 'LINE_STOP', 'PIPE_AXIAL_±', loadFromClause(clause), gapMm));
       }
       if (/\bLIM\b|\bLIMIT\b/.test(c)) {
-        records.push(baseRec(node, note, 'LIMIT', 'PIPE_AXIAL_Â±', loadFromClause(clause), gapMm));
+        records.push(baseRec(node, note, 'LIMIT', 'PIPE_AXIAL_±', loadFromClause(clause), gapMm));
       }
       if (/HOLD\s*DOWN|HOLDDOWN/.test(c)) {
-        records.push(baseRec(node, note, 'HOLDDOWN', 'Â±Y', loadFromClause(clause), gapMm));
+        records.push(baseRec(node, note, 'HOLDDOWN', `±${up[1]}`, loadFromClause(clause), gapMm));
       }
       const single = c.match(/SINGLE\s+AXIS\s+([XYZ])/);
       if (single) {
@@ -257,18 +300,19 @@ export function parseIsonoteExpectedRecords(model, options = {}) {
       }
     }
   }
-  return records;
+  // The same note must give the same id every time: the ATT carries it, and so do saved overrides.
+  return records.map((record, index) => ({ ...record, id: `ISONOTE_${record.node}_${record.family}_${index + 1}` }));
 }
 
 function baseRec(node, note, family, axis, loadText, gapMm) {
   return {
-    id: `ISONOTE_${node}_${family}_${Math.random().toString(36).slice(2, 8)}`,
+    id: '',
     source: 'ISONOTE',
     sourceMode: 'EXPECTED_RESTRAINT',
     node: String(Number(node)),
     family,
     axis,
-    sign: axis.includes('Â±') ? 'Â±' : axis.startsWith('+') ? '+' : axis.startsWith('-') ? '-' : 'UNKNOWN',
+    sign: axis.includes('±') ? '±' : axis.startsWith('+') ? '+' : axis.startsWith('-') ? '-' : 'UNKNOWN',
     loadText: loadText || null,
     gapMm: gapMm ?? null,
     sourceNoteName: note
