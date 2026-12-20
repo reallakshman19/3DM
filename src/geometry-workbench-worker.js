@@ -1,11 +1,30 @@
 import {compileGeometryRvm,geometryDocument} from './geometry-rvm-compiler.js';
 import {scanRvmPrimitivePayloads} from './rvm-primitive-payload-decoder.js';
+import {importGlbGeometry} from './geometry-glb-import.js';
+const world=(m,p)=>[0,1,2].map(k=>1000*(m[k]*p[0]+m[3+k]*p[1]+m[6+k]*p[2]+m[9+k]));
+function summarizedPreview(decoded,limit){
+ if(!Number.isSafeInteger(limit)||limit<100||limit>250000)throw Error('Preview limit must be 100–250000 triangles');
+ const triangles=decoded.reduce((s,p)=>s+(p.facets?.length||0),0),step=Math.max(1,Math.ceil(triangles/limit));
+ let counter=0,selected=0;const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+ function add(p){for(let k=0;k<3;k++){min[k]=Math.min(min[k],p[k]);max[k]=Math.max(max[k],p[k]);}}
+ const preview=decoded.map(p=>{
+  let facets=null;
+  if(p.facets){
+   facets=[];for(const polygon of p.facets){for(const contour of polygon)for(const v of contour.vertices)add(world(p.matrix,v));if((counter++%step)===0){facets.push(polygon);selected++;}}
+  }else for(const x of [p.bbox[0],p.bbox[3]])for(const y of [p.bbox[1],p.bbox[4]])for(const z of [p.bbox[2],p.bbox[5]])add(world(p.matrix,[x,y,z]));
+  return {code:p.code,matrix:p.matrix,bbox:p.bbox,payload:p.payload,facets};
+ });
+ return {preview,summary:{writtenEnvelopeMm:decoded.length?{min,max}:null,facetPolygons:triangles,previewFacetPolygons:selected,previewSampled:step>1,envelopeBasis:'actual facet vertices; conservative transformed local bounds for analytics'}};
+}
 self.onmessage=({data})=>{
  try {
+  if(data.operation==='import-glb'){self.postMessage({progress:'Resolving GLB node transforms and meshes…'});const source=importGlbGeometry(data.buffer,data.importSettings);self.postMessage({source});return;}
   const source=typeof data.source==='string'?geometryDocument(data.source):data.source;
-  const result=compileGeometryRvm(source,data.options);
-  const decoded=result.rvm?scanRvmPrimitivePayloads(result.rvm).map(p=>({code:p.code,matrix:p.matrix,bbox:p.bbox,payload:p.payload,facets:p.facets})): [];
+  self.postMessage({progress:'Validating and writing geometry…'});const result=compileGeometryRvm(source,data.options);
+  self.postMessage({progress:'Reading written RVM bytes…'});
+  const decoded=result.rvm?scanRvmPrimitivePayloads(result.rvm):[];
   if(decoded.length!==(result.audit.counts.written||0))throw Error('Readback primitive count disagrees with completeness ledger');
-  self.postMessage({...result,decoded},result.rvm?[result.rvm]:[]);
+  const {preview,summary}=summarizedPreview(decoded,data.options.previewLimit);
+  self.postMessage({...result,decoded:preview,previewSummary:summary},result.rvm?[result.rvm]:[]);
  }catch(e){self.postMessage({error:e.message});}
 };
