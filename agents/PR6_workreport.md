@@ -80,3 +80,12 @@ journeys. Seven targeted test suites passed. 30 timing pairs on five originals
 (not independently available 372-body GLB). No industrial viewer or extra
 native reference qualification claimed; full exact-head CI/fresh IR pending.
 No merge/deploy. Existing JS Boolean selection unchanged.
+
+Post-commit CI reconciliation: initial 260/261 suites passed; one legacy
+assertion expected the unsafe literal END_X_MM property. Updated that test to
+require its exact reversible alias and explicitly reject END-prefixed attribute
+lines. The previous native viewer defect makes keeping the old output incorrect.
+Pinned cross-application CI checkout to the corrected exact Editor draft head.
+Additional real-source BOOLEANS: 4 BM1 annular pipe source meshes × union,
+difference, intersection = 12/12 vs analytic faceted-annulus/box calculation;
+maximum relative volume discrepancy 0.0000289%; JS sufficient for these cases.
