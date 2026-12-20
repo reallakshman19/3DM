@@ -35,5 +35,8 @@ try{
  await L('convert').click();await L('cancel').click();await wait('Cancelled');assert.equal(await L('rvm').isDisabled(),true);record('cancel invalidates prior binary',true);
  await L('clear').click();await L('inputFile').setInputFiles(path.join(out,'direct.geometry.json'));await wait('Loaded direct.geometry.json');await compile(4);record('reopen downloaded source',4);
 
+ await L('clear').click();await L('placement').fill('1000000017,0,0');await L('origin').fill('0,0,0');await L('placementTolerance').fill('0.1');
+ await body('box',{lengths:[25,35,45]},'FAR-PLACEMENT');await compile(1);let q=JSON.parse(await L('ledger').textContent());assert.equal(q.counts['source-warning'],1);assert.ok(q.ledger.some(r=>r.placementRoundoffBoundMm>.1));
+ await change('origin','1000000000,0,0');await compile(1);q=JSON.parse(await L('ledger').textContent());assert.equal(q.counts['source-warning'],undefined);record('optional placement warning and rebase retention',1);
  assert.deepEqual(errors,[]);
 }finally{await fs.writeFile(path.join(out,'browser-results.json'),JSON.stringify({rows,errors},null,2));await browser.close();server.close();}
