@@ -61,3 +61,16 @@ assert.deepEqual(read(compileGeometryRvm(edited,opts))[0].payload,[14,20,30]);
 assert.deepEqual(read(compileGeometryRvm(edited,opts)).slice(1),decoded.slice(1));
 if(process.env.GEOMETRY_EVIDENCE_DIR){const dir=process.env.GEOMETRY_EVIDENCE_DIR;fs.writeFileSync(dir+'/authored-20.rvm',Buffer.from(r.rvm));fs.writeFileSync(dir+'/authored-20.att',r.att);fs.writeFileSync(dir+'/authored-20.json',JSON.stringify(doc));fs.writeFileSync(dir+'/authored-20.audit.json',JSON.stringify(r.audit,null,2));}
 console.log(JSON.stringify({critical:5,general:2,constructedBodies:20,actualLegacyWT01Components:36,decodedKinds:decoded.reduce((hist,p)=>(hist[p.code]=(hist[p.code]||0)+1,hist),{}),result:'PASS'}));
+
+// Mutate the actual emitted binary from the geometry parity witness; the scanner
+// must never accept a valid prefix after corruption or a truncated END.
+const nativeBytes=Buffer.from(r.rvm);
+assert.throws(()=>scanRvmPrimitivePayloads(nativeBytes.subarray(0,-1)),/framing/);
+assert.throws(()=>scanRvmPrimitivePayloads(Buffer.concat([nativeBytes,Buffer.from([1])])),/trailing/);
+const badPointer=Buffer.from(nativeBytes);badPointer.writeUInt32BE(4,16);
+assert.throws(()=>scanRvmPrimitivePayloads(badPointer),/extent/);
+const facetOffset=decoded.find(p=>p.code===11).offset;
+const badCount=Buffer.from(nativeBytes);badCount.writeUInt32BE(0xffffffff,facetOffset+104);
+assert.throws(()=>scanRvmPrimitivePayloads(badCount),/polygon count/);
+const badVertex=Buffer.from(nativeBytes);badVertex.writeUInt32BE(0x7fc00000,facetOffset+116);
+assert.throws(()=>scanRvmPrimitivePayloads(badVertex),/Non-finite/);

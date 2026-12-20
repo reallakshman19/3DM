@@ -156,3 +156,12 @@ independent native reference files unavailable. No commercial viewer claim.
 New targeted regression passed; full local suite sparse-checkout failures
 retained and exact-head CI separate. CI pins exact editor head
 6e3667c73f65ae849de5968f3a38cec7aeb93815. No merge/deployment.
+
+## 2026-12-20 — GEO-41–45 corrective continuation
+Owner approved next five tasks with actual source/browser validation; keep draft unmerged. Exact prior tree 6916de1ce06cd8781bd6d78b5cc4decc187a8cf6 (head 69e639fa8deedfa6b5306a63c6050a88851e650d). Scope: native strict parsing/receiver qualification, source evidence/discrepancies, matched browser performance with exact physical ground truth. Third repository receiver repair separately authorized. No default/deploy changes. Independent review cold first.
+
+### GEO-41–45 corrective implementation, 2026-12-20
+- Scan binary chunk extents/order, nesting, terminal and padding before readback. Finite payloads and known primitive lengths validated; reject truncated originals and corrupt count/coordinate mutations rather than accepting a partial prefix. Native Huldra zero padding requires explicit allowance. Existing native facet decoder handles multi-contour polygons without triangulating them.
+- Structured occurrence evidence fields, observed raw value, source locator, optional documented proposed value and explicit unit; user assertion remains distinct from independently verified dimensions. Evidence draft resets on selecting a different source owner. Missing source does not generate an inferred body.
+- External 3DC reader investigated separately (no third-repo modification without authorization); separately identified native-name/ATT and facet-decoding/rendering defects. Candidate remains draft and unmerged; cross-app CI pins editor candidate.
+- Original-source and actual tracked GLB browser results, matched timing and native readback retained privately; no private original assets committed.

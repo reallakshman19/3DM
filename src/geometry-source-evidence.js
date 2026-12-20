@@ -8,7 +8,15 @@ export function normalizeSourceEvidence(input){
  const status=input?.status,locator=clean(input?.locator),notes=clean(input?.notes);
  if(!['missing','contradictory','documented','authored'].includes(status)||!notes)throw Error('Select evidence status and enter the actual missing/conflicting dimension or supplied geometry description');
  if(status==='documented'&&!locator)throw Error('Enter a source document/record locator for documented geometry evidence');
- return {status,locator,notes,authority:'explicit user assertion; not independently verified'};
+ const field=clean(input?.field),observed=clean(input?.observed),proposed=clean(input?.proposed),unit=clean(input?.unit);
+ let dimension;
+ if(field||observed||proposed||unit){
+  if(!field||!locator)throw Error('Structured evidence needs the source field and locator');
+  if(!observed&&!proposed)throw Error('Enter observed source value or a documented proposed value');
+  if(proposed&&(!unit||!['documented','authored'].includes(status)||!Number.isFinite(Number(proposed))))throw Error('A proposed dimension needs a finite value, explicit unit and documented/authored evidence');
+  dimension={field,observed:observed||null,proposed:proposed?Number(proposed):null,unit:unit||null};
+ }
+ return {status,locator,notes,...(dimension?{dimension}:{}),authority:'explicit user assertion; not independently verified'};
 }
 export function recordSourceEvidence(doc,uid,input,body=null){
  const c=uniqueOccurrence(doc,uid);if(!c)throw Error('Select an existing unambiguous source occurrence');

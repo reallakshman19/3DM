@@ -1,3 +1,4 @@
+import {auditRvmBinary} from './rvm-binary-audit.js';
 import {decodeFacetPayload} from './rvm-facet-group.js';
 import {
   RVM_PRIMITIVE_KIND_CODES,
@@ -161,6 +162,7 @@ export function decodeRvmPrimitivePayload(body) {
   const facets = code===11 ? decodeFacetPayload(view,COMMON_PRIMITIVE_BODY_BYTES) : null;
   const payload = facets ? [] : readFloat32Array(view, COMMON_PRIMITIVE_BODY_BYTES, (arrayBuffer.byteLength - COMMON_PRIMITIVE_BODY_BYTES) / 4);
   const classification = classifyRvmPrimitivePayload(code, arrayBuffer.byteLength);
+  if (![...matrix,...bbox,...payload].every(Number.isFinite)) throw Error('Non-finite primitive data');
   const semantics = facets ? {semanticType:'rmss-rhbg-mesh-facet-like',semanticConfidence:'decoded-contours',candidateEmissionKind:'facet',bboxConsistentWithPayload:null,payloadSemantics:{polygonCount:facets.length,contourCount:facets.reduce((n,p)=>n+p.length,0),vertexCount:facets.reduce((n,p)=>n+p.reduce((s,c)=>s+c.vertices.length,0),0)}} : inferRvmPrimitivePayloadSemantics(code, bbox, payload, classification);
 
   return {
@@ -343,29 +345,15 @@ export function inferRvmPrimitivePayloadSemantics(code, bbox = [], payload = [],
   };
 }
 
-export function scanRvmPrimitivePayloads(buffer) {
+export function scanRvmPrimitivePayloads(buffer, options = {}) {
   const arrayBuffer = toArrayBuffer(buffer);
-  const view = new DataView(arrayBuffer);
-  const primitives = [];
-  let offset = 0;
-
-
-  while (offset + 24 <= arrayBuffer.byteLength) {
-    const id = readChunkId(view, offset);
-    const nextOffset = view.getUint32(offset + 16, false);
-    if (nextOffset <= offset || nextOffset > arrayBuffer.byteLength) break;
-    if (id === 'PRIM') {
-      primitives.push({
-        offset,
-        nextOffset,
-        ...decodeRvmPrimitivePayload(arrayBuffer.slice(offset + 24, nextOffset))
-      });
-    }
-    offset = nextOffset;
-    if (id === 'END:') break;
-  }
-
-  return primitives;
+  const audit = auditRvmBinary(arrayBuffer, options);
+  if (!audit.ok) throw Error('Invalid RVM framing: '+audit.issues.join('; '));
+  return audit.chunks.filter(chunk=>chunk.id==='PRIM').map(({offset,nextOffset})=>{
+    const primitive=decodeRvmPrimitivePayload(arrayBuffer.slice(offset+24,nextOffset));
+    if(primitive.layout&&!primitive.lengthMatchesKnownLayout)throw Error('Invalid primitive extent at '+offset+' for code '+primitive.code);
+    return {offset,nextOffset,...primitive};
+  });
 }
 
 export function assertNoBlockedRhbgPrimitivePayloads(primitives, context = 'RVM export') {

@@ -21,7 +21,7 @@ async function download(page,id,file){const pending=page.waitForEvent('download'
 // The BM1 fixture contains 11 pipes with explicit raw OD/wall authority.
 // Remaining 16 source records have no resolved physical geometry.
 const fixtures=[['WT01_C2',path.join(converter,'samples/WT01_C2.uxml'),22,36],...[
- ['editor-l-elbow-sp01',3,3],['editor-olet-drain-sp02',3,3],['glb-pcf-pcf-scene',0,15],['glb-pcf-route-z',0,9],['lfea-bm1-drawing',11,27],['editor-tee-branch-wt01',14,14]
+ ['editor-l-elbow-sp01',3,3],['editor-olet-drain-sp02',3,3],['glb-pcf-pcf-scene',0,15],['glb-pcf-route-z',0,9],['lfea-bm1-drawing',13,27],['editor-tee-branch-wt01',14,14]
 ].map(([n,count,total])=>[n,path.join(editor,'tests/fixtures/geometry-native',n+'.uxml'),count,total])];
 const basis={x:[1,0,0],y:[0,1,0],z:[0,0,1]};
 async function author(page,uid,variant){

@@ -6,7 +6,7 @@ export function auditRvmBinary(buffer, options = {}) {
   const chunks = [];
   const issues = [];
   let offset = 0;
-  let guard = 0;
+  let depth = 0;
 
   while (offset + 24 <= arrayBuffer.byteLength) {
     const id = readChunkId(view, offset);
@@ -18,8 +18,8 @@ export function auditRvmBinary(buffer, options = {}) {
       break;
     }
 
-    if (nextOffset <= offset) {
-      issues.push(`Non-forward RVM chunk pointer at offset ${offset}: ${nextOffset}`);
+    if (nextOffset < offset + 24 || nextOffset % 4 !== 0) {
+      issues.push(`Invalid RVM chunk extent at offset ${offset}: ${nextOffset}`);
       break;
     }
 
@@ -30,12 +30,11 @@ export function auditRvmBinary(buffer, options = {}) {
 
     const bodyLength = Math.max(nextOffset - offset - 24, 0);
     chunks.push({ id, offset, nextOffset, marker, bodyLength });
+    if (id === 'CNTB') depth++;
+    if (id === 'CNTE' && --depth < 0) issues.push(`CNTE without open CNTB at ${offset}`);
+    if (id === 'PRIM' && depth <= 0) issues.push(`PRIM outside CNTB at ${offset}`);
+    if (id === 'END:' && depth !== 0) issues.push(`END: with open container depth ${depth}`);
     offset = nextOffset;
-    guard += 1;
-    if (guard > 50000) {
-      issues.push('RVM chunk scan guard tripped');
-      break;
-    }
 
     if (id === 'END:') break;
   }
@@ -48,6 +47,8 @@ export function auditRvmBinary(buffer, options = {}) {
   const allChunkMarkersOne = chunks.length > 0 && chunks.every((chunk) => chunk.marker === 1);
   const contiguousUntilEnd = terminalChunk?.id === 'END:' && trailingBytes === 0;
 
+  if (chunks[0]?.id !== 'HEAD' || chunks[1]?.id !== 'MODL' || counts.HEAD !== 1 || counts.MODL !== 1) issues.push('Expected one HEAD followed by one MODL');
+  if (terminalChunk?.id === 'END:' && terminalChunk.bodyLength !== 4) issues.push('Invalid END: body extent');
   if (!requiredChunksPresent) issues.push(`Missing required Review chunks: ${REQUIRED_REVIEW_CHUNKS.filter((id) => !counts[id]).join(', ')}`);
   if (!balancedCntbCnte) issues.push(`Unbalanced CNTB/CNTE chunks: CNTB=${counts.CNTB || 0}, CNTE=${counts.CNTE || 0}`);
   if (!allChunkMarkersOne) issues.push('One or more chunks do not use Review-style marker value 1');
