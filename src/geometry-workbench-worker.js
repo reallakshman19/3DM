@@ -1,5 +1,6 @@
 import {compileGeometryRvm,geometryDocument} from './geometry-rvm-compiler.js';
 import {scanRvmPrimitivePayloads} from './rvm-primitive-payload-decoder.js';
+import {computeMaterialBoolean,inspectMaterialBoundary} from './geometry-material-operations.js';
 import {importGlbGeometry} from './geometry-glb-import.js';
 const world=(m,p)=>[0,1,2].map(k=>1000*(m[k]*p[0]+m[3+k]*p[1]+m[6+k]*p[2]+m[9+k]));
 function summarizedPreview(decoded,limit){
@@ -18,6 +19,8 @@ function summarizedPreview(decoded,limit){
 }
 self.onmessage=({data})=>{
  try {
+  if(data.operation==='boolean'){self.postMessage({progress:'Computing and validating material intersection…'});self.postMessage({boolean:computeMaterialBoolean(data.left,data.right,data.operator,data.settings)});return;}
+  if(data.operation==='inspect-material'){self.postMessage({material:inspectMaterialBoundary(data.body,data.config)});return;}
   if(data.operation==='import-glb'){self.postMessage({progress:'Resolving GLB node transforms and meshes…'});const source=importGlbGeometry(data.buffer,data.importSettings);self.postMessage({source});return;}
   const source=typeof data.source==='string'?geometryDocument(data.source):data.source;
   self.postMessage({progress:'Validating and writing geometry…'});const result=compileGeometryRvm(source,data.options);

@@ -1,0 +1,66 @@
+// Actual static module pages, real native fixture uploads and real downloads.
+// Run with the pinned editor candidate provided as GEOMETRY_EDITOR_ROOT.
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import http from 'node:http';
+import {chromium} from 'playwright';
+import {geometryDocument} from '../src/geometry-rvm-compiler.js';
+import {scanRvmPrimitivePayloads} from '../src/rvm-primitive-payload-decoder.js';
+const converter=path.resolve('.'),editor=path.resolve(process.env.GEOMETRY_EDITOR_ROOT||'../GLB-PCF-2.5-Editor-work'),out=path.resolve('artifacts/geometry-browser/cross-app');await fs.mkdir(out,{recursive:true});
+const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.css':'text/css','.uxml':'application/xml'};
+const server=http.createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost'),[prefix,...parts]=decodeURIComponent(url.pathname).split('/').slice(1),root=prefix==='editor'?editor:prefix==='converter'?converter:null;if(!root)throw Error('root');const file=path.resolve(root,...parts);if(!file.startsWith(root+path.sep))throw Error('path');res.setHeader('Content-Type',mime[path.extname(file)]||'application/octet-stream');res.end(await fs.readFile(file));}catch{res.statusCode=404;res.end('Not found');}});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const base='http://127.0.0.1:'+server.address().port,browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+const ctx=await browser.newContext({viewport:{width:1440,height:900},acceptDownloads:true}),E=await ctx.newPage(),R=await ctx.newPage(),errors=[],rows=[];
+for(const page of [E,R])page.on('pageerror',e=>errors.push(e.message));
+const L=(page,id)=>page.locator('#'+id);
+const wait=(page,msg)=>page.waitForFunction(msg=>document.querySelector('#status').textContent.includes(msg),msg,{timeout:180000});
+async function download(page,id,file){const pending=page.waitForEvent('download',{timeout:180000});await L(page,id).click();const d=await pending;await d.saveAs(file);return fs.readFile(file);}
+const fixtures=[['WT01_C2',path.join(converter,'samples/WT01_C2.uxml'),22,36],...[
+ ['editor-l-elbow-sp01',3,3],['editor-olet-drain-sp02',3,3],['glb-pcf-pcf-scene',0,15],['glb-pcf-route-z',0,9],['lfea-bm1-drawing',0,27]
+].map(([n,count,total])=>[n,path.join(editor,'tests/fixtures/geometry-native',n+'.uxml'),count,total])];
+const basis={x:[1,0,0],y:[0,1,0],z:[0,0,1]};
+async function author(page,uid,variant){
+ await L(page,'uid').fill(uid);await L(page,'origin').fill(variant?'1200,200,900':'800,0,500');
+ await L(page,'attributes').fill(JSON.stringify({TAG:uid,MATERIAL:'explicit example dimensions'}));
+ const bodies=variant?[['sweep','sweep',{outer:[[0,0],[30,0],[30,12],[0,12]],sections:[{originMm:[0,0,0],basis},{originMm:[10,20,80],basis}]},'0,0,0','physical'],['marker','sphere',{diameter:36},'140,120,0','reference']]:[['plate','extrusion',{outer:[[0,0],[120,0],[120,90],[0,90]],holes:[[[30,20],[80,20],[80,70],[30,70]]],heightMm:25},'0,0,0','physical'],['bracket','box',{lengths:[40,35,90]},'160,20,35','physical']];
+ for(const [id,kind,params,offset,role] of bodies){await L(page,'bodyId').fill(id);await L(page,'kind').selectOption(kind);await L(page,'parameters').fill(JSON.stringify(params));await L(page,'offset').fill(offset);await L(page,'role').selectOption(role);await L(page,'add').click();await wait(page,'Staged '+id);}
+ await L(page,'apply').click();await wait(page,'Added '+uid);
+}
+async function run([name,file,eligible,total],viewport,authored=false,variant=0){
+ await E.setViewportSize(viewport);await R.setViewportSize(viewport);
+ await E.goto(base+'/editor/geometry-assembly.html');await R.goto(base+'/converter/geometry-workbench.html');await E.waitForSelector('#source');
+ await L(E,'source').setInputFiles(file);await wait(E,'Loaded '+path.basename(file));
+ const original=geometryDocument(await fs.readFile(file,'utf8'));
+ if(authored)await author(E,'AUTHORED-'+variant,variant);
+ await L(E,'radial').fill('48');await L(E,'longitudinal').fill('48');await L(E,'publish').click();await wait(E,(eligible+(authored?2:0))+' bodies published');
+ const tag=name+'-'+viewport.width+(authored?'-authored-'+variant:''),ux=path.join(out,tag+'.uxml'),native=await download(E,'download',ux),doc=geometryDocument(native.toString());
+ assert.equal(doc.components.length,total+(authored?1:0));assert.deepEqual(doc.anchors.slice(0,original.anchors.length),original.anchors);
+ assert.deepEqual(doc.components.slice(0,total).map(c=>c.id),original.components.map(c=>c.id));
+ for(let i=0;i<total;i++)assert.deepEqual(doc.components[i].rawAttributes,original.components[i].rawAttributes);
+ await L(R,'inputFile').setInputFiles(ux);await wait(R,'Loaded '+path.basename(ux));
+ if(authored&&variant)await R.locator('[name=roles][value=reference]').check();else await R.locator('[name=roles][value=reference]').uncheck();
+ const count=eligible+(authored?2:0);await L(R,'convert').click();await wait(R,count+' written');
+ const audit=JSON.parse(await L(R,'ledger').textContent());assert.equal(audit.counts.written||0,count);
+ const written=audit.ledger.filter(x=>x.status==='written'),expected=doc.components.flatMap(c=>(c.derived?.geometryExchange?.bodies||[]).map(b=>[c.id,b.id,b.geometryRef].join('/'))).sort();
+ assert.deepEqual(written.map(x=>[x.uid,x.bodyId,x.geometryRef].join('/')).sort(),expected);
+ let bytes=0;if(count){const raw=await download(R,'rvm',path.join(out,tag+'.rvm')),att=await download(R,'att',path.join(out,tag+'.att'));bytes=raw.length;assert.equal(scanRvmPrimitivePayloads(raw).length,count);for(const x of written){assert.ok(att.toString().includes(x.geometryRef));assert.ok(att.toString().includes(x.reviewName));}}
+ else assert.ok(await L(R,'rvm').isDisabled());
+ for(const page of [E,R])assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ if(authored||name==='WT01_C2'||name==='editor-olet-drain-sp02'){await E.screenshot({path:path.join(out,tag+'-editor.png'),fullPage:true});await R.screenshot({path:path.join(out,tag+'-rvm.png'),fullPage:true});}
+ rows.push({name,viewport:viewport.width,sourceOccurrences:total,written:count,authored,bytes,sourceIdentity:true,attParity:true});console.log('CROSS APP PASS',JSON.stringify(rows.at(-1)));
+}
+try{
+ for(const viewport of [{width:1440,height:900},{width:390,height:844}])for(const fixture of fixtures)await run(fixture,viewport);
+ await run(fixtures[3],{width:1440,height:900},true,0);await run(fixtures[4],{width:390,height:844},true,1);
+ // Actual UI Boolean, explicit operand role retention, downloaded binary.
+ await R.goto(base+'/converter/geometry-workbench.html');
+ async function box(uid,origin){await L(R,'uid').fill(uid);await L(R,'kind').selectOption('box');await L(R,'parameters').fill('{"lengths":[100,100,100]}');await L(R,'placement').fill(origin);await L(R,'addBody').click();await wait(R,'Added '+uid);}
+ await box('A','0,0,0');await box('B','50,0,0');await R.getByText('Material Boolean operation',{exact:true}).click();await L(R,'leftBody').selectOption('0');await L(R,'rightBody').selectOption('1');await L(R,'booleanUid').fill('UNION');await L(R,'operandPolicy').selectOption('reference');await L(R,'runBoolean').click();await wait(R,'Added UNION');
+ // The last journey may have persisted reference role selection.
+ await R.locator('[name=roles][value=reference]').uncheck();await L(R,'convert').click();await wait(R,'1 written');
+ const b=await download(R,'rvm',path.join(out,'material-boolean.rvm'));assert.equal(scanRvmPrimitivePayloads(b).length,1);rows.push({name:'Boolean controls and reference exclusions',written:1,bytes:b.length});
+ await R.screenshot({path:path.join(out,'material-boolean.png'),fullPage:true});
+ assert.deepEqual(errors,[]);
+}finally{await fs.writeFile(path.join(out,'cross-app-results.json'),JSON.stringify({rows,errors},null,2));await browser.close();server.close();}
