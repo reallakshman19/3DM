@@ -126,3 +126,33 @@ to 11, consistent with the actual preserved original and 20/20 local source
 browser journeys. No production code or solver defaults changed in this
 follow-up. Editor exact rebuilt-workbench browser file checks: 106/106 published
 body/typed-anchor matches, 10/10 desktop/mobile downloads.
+
+## 2026-12-20 — GEO-36–40 corrective continuation
+Owner approved continued draft correction and actual original-model browser replay.
+Baseline exact tree 174cf2674e19b35a9d2858dd38a20e2a31e64552.
+Source evidence attachments must retain all source records and disclose provenance;
+performance comparisons at matched precision, no invented dimensions, unchanged
+defaults, no merge or deployment. Independent cold review is separately authored.
+
+GEO-37: per-occurrence missing/contradictory/documented/authored evidence workflow
+and same-owner explicit body attachment. Notes do not fabricate geometry; the
+source record, anchors, ports and historical geometry remain intact. 20 actual
+unresolved occurrence evidence records tested; 11 BM1 source-authoritative
+body attachments tested (no new recovered original body), six negative
+controls and 28/28 desktop/mobile browser checks.
+GEO-38: allocation-free facet encoder preserves byte identity. 34/34 matched
+actual-source/GLB payloads; cumulative encoder 3857.465 to 1696.787 ms
+(56.013% lower, targeted encoder only, not full conversion). 33/33 matched
+source/budget inventory; 8 caps warn; 30 unknown analytic bounds. Separate
+tracked 372-body real GLB browser run: 372/372 at each viewport.
+GEO-39: independent C++ RVM parser to GLB then Blender verified 53 bodies,
+95k source triangles and max bbox difference 0.002221 mm. Direct separate
+3DC browser worker found all 53 but decoded zero facets and matched zero
+ATT owners; its 400 polygon cap and unsupported nested NEW/END ATT grammar
+are receiver limitations. Not a native-viewer pass; do not alter reader or
+degrade source. Actual original count unchanged: 53/139, 86 unresolved.
+Public native reference Huldra structural read only; two additional
+independent native reference files unavailable. No commercial viewer claim.
+New targeted regression passed; full local suite sparse-checkout failures
+retained and exact-head CI separate. CI pins exact editor head
+6e3667c73f65ae849de5968f3a38cec7aeb93815. No merge/deployment.
