@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -24,6 +24,40 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Checkout exact editor geometry candidate for cross-app browser replay
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: reallakshman19/GLB-PCF-2.5-Editor
+          ref: a7365cf2352e4f695783536cc1d5cdd737d5c02d
+          path: geometry-editor-candidate
+          persist-credentials: false
+      - name: Advisory geometry-first actual Chromium journeys
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.59.1
+          npx playwright install chromium --with-deps
+          node tests/geometry-workbench.browser.mjs
+      - name: Prepare exact editor static assembly worker
+        if: always() && github.event_name == 'pull_request'
+        continue-on-error: true
+        working-directory: geometry-editor-candidate
+        run: npm run build:geometry-assembly-worker
+      - name: Advisory cross-application native UXML Chromium journeys
+        if: always() && github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          GEOMETRY_EDITOR_ROOT: geometry-editor-candidate
+        run: node tests/geometry-cross-app.browser.mjs
+      - name: Preserve geometry browser receipts
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: geometry-workbench-browser
+          path: artifacts/geometry-browser
+          if-no-files-found: warn
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:

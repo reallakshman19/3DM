@@ -13,6 +13,7 @@
  * local Z across emitters, writer bbox/params, and preview geometry.
  */
 export const RVM_PRIMITIVE_KIND_CONTRACT = Object.freeze({
+  facet: Object.freeze({code:11,paramCount:null,variablePayload:true,params:Object.freeze([]),note:"Variable-length triangular facet groups"}),
   pyramid: Object.freeze({
     code: 1,
     paramCount: 7,
@@ -109,6 +110,6 @@ export function rvmPrimitiveKindCompatibilityReport() {
     rmssObservedCodesNotEmitted: [...UNEMITTED_RMSS_PRIMITIVE_CODES],
     rhbgObservedCodesNotEmitted: [...UNEMITTED_RHBG_PRIMITIVE_CODES],
     referenceObservedCodesNotEmitted: [...UNEMITTED_REFERENCE_PRIMITIVE_CODES],
-    note: 'Observed RMSS/RHBG primitive codes are not emitted until each payload layout is implemented and verified; code 4 elbow is contract-supported but remains gated by explicit writer options, and code 7 snout is writer/preview-supported for controlled synthetic validation.'
+    note: 'Observed RMSS/RHBG primitive codes are not emitted until each payload layout is implemented and verified; code 4 elbow is contract-supported but remains gated by explicit writer options, and code 7 snout is writer/preview-supported; code 11 uses validated variable-length facet records.'
   };
 }

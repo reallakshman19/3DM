@@ -7,7 +7,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SITE_DIR = path.join(ROOT, '_site');
 const ASSET_DIR = path.join(SITE_DIR, 'assets');
 // What the site serves. Anything the app loads at run time must be listed here.
-const SITE_CONTENT = ['.nojekyll', 'index.html', 'favicon.ico', 'favicon.svg', 'src', 'vendor', 'samples', 'catalogues', 'viewer'];
+const SITE_CONTENT = ['.nojekyll', 'index.html', 'geometry-workbench.html', 'favicon.ico', 'favicon.svg', 'src', 'vendor', 'samples', 'catalogues', 'viewer'];
 const VERSION = 'input-persistent-root-card-20260629-o';
 
 function rewriteEntryAssetVersions(html, version) {

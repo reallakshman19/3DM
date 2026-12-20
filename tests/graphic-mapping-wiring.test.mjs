@@ -1,3 +1,4 @@
+import {routePinnedBrowserDependencies} from './browser-pinned-dependencies.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -134,7 +135,8 @@ if (chromium) {
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 
-    await page.goto(baseUrl, { waitUntil: 'networkidle' });
+    await routePinnedBrowserDependencies(page);
+  await page.goto(baseUrl, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => Boolean(window.__3D_MARKUP_MANAGED_STAGE_JSON_UI__) && Boolean(document.getElementById('loadUxmlSampleBtn')), null, { timeout: 20000 });
     await page.click('#loadUxmlSampleBtn');
     await page.waitForFunction(() => !document.getElementById('downloadSvgBtn')?.disabled, null, { timeout: 20000 });

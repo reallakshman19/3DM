@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {selectFacetBudget} from '../src/geometry-tessellation-budget.js';
+import {tessellateAsset} from '../src/geometry-solid-kernel.js';
+import {compileGeometryRvm} from '../src/geometry-rvm-compiler.js';
+import {importGlbGeometry} from '../src/geometry-glb-import.js';
+import {makeBody,FRAME,IDENTITY_BASIS as basis,envelope} from '../vendor/geometry-contract/geometry-contract.mjs';
+const fixed={radialSegments:128,longitudinalSegments:256},cfg=e=>({...fixed,chordErrorMm:e}),asset=(kind,parameters)=>({kind,parameters,frame:FRAME});
+const cylinder=asset('cylinder',{radius:162,length:1000}),p=selectFacetBudget(cylinder,cfg(.5));
+assert.equal(p.achievedMm,2*162*Math.sin(Math.PI/(2*p.radialSegments))**2);
+assert.ok(p.achievedMm<=.5);assert.ok(162*(1-Math.cos(Math.PI/(p.radialSegments-1)))>.5);
+const sphere=asset('sphere',{diameter:320}),elbow=asset('elbow',{bendRadius:500,tubeRadius:100,sweepAngleRad:Math.PI/2});
+for(const a of [sphere,elbow]){const lo=selectFacetBudget(a,cfg(2)),hi=selectFacetBudget(a,cfg(.5));assert.ok(hi.achievedMm<=lo.achievedMm);assert.ok(tessellateAsset(a,cfg(.5)).indices.length>=tessellateAsset(a,cfg(2)).indices.length);}
+const huge=selectFacetBudget(cylinder,{radialSegments:8,longitudinalSegments:4,chordErrorMm:.00001});assert.equal(huge.radialSegments,8);assert.ok(huge.achievedMm>.00001);
+assert.throws(()=>tessellateAsset(cylinder,cfg(0)),/positive/);
+const body=makeBody({id:'b',role:'physical',transform:{originMm:[0,0,0],basis},asset:cylinder,provenance:'analytic precision control'}),doc={components:[{id:'c',type:'ANY',derived:{geometryExchange:envelope([body])}}]},opt={originMm:[0,0,0],roles:['physical'],profile:'all-facets',materialId:0,tessellation:{radialSegments:8,longitudinalSegments:4,chordErrorMm:.00001}};
+const r=compileGeometryRvm(doc,opt);assert.equal(r.audit.counts.written,1);assert.equal(r.audit.counts['source-warning'],1);assert.ok(r.rvm);
+const glb=new URL('../samples/BM_CII_reference_v69_isonote_axial_resolver.glb',import.meta.url),actual=importGlbGeometry(fs.readFileSync(glb),{mmPerUnit:1000,role:'reference'});
+const o={...opt,roles:['reference'],profile:'hybrid'},a=compileGeometryRvm(actual,{...o,tessellation:fixed}),b=compileGeometryRvm(actual,{...o,tessellation:cfg(.05)});
+const afterHead=r=>{const v=Buffer.from(r.rvm);return v.subarray(v.readUInt32BE(16));};
+assert.equal(a.audit.counts.written,372);assert.equal(b.audit.counts.written,372);assert.ok(afterHead(a).equals(afterHead(b)));
+console.log(JSON.stringify({result:'PASS',critical:5,general:2,actualMeshBodies:372}));

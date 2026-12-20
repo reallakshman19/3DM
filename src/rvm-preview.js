@@ -35,6 +35,7 @@ const MATERIAL_BY_RVM_ID = new Map([
 ]);
 
 export const RVM_PREVIEW_PRIMITIVE_MESH_BUILDERS = new Map([
+  ['facet', createFacet],
   ['cylinder', createCylinder],
   ['elbow', createElbow],
   ['snout', createSnout],
@@ -153,6 +154,21 @@ function createPrimitiveMesh(primitive, fallbackMaterialId, materialMap) {
     throw new Error(`Unsupported RVM preview primitive: ${primitive.kind}`);
   }
   return buildMesh(primitive, fallbackMaterialId, materialMap);
+}
+
+function createFacet(primitive, fallbackMaterialId, materialMap) {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(primitive.mesh.positionsMm, 3));
+  geometry.setIndex(primitive.mesh.indices);
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  const mesh = new THREE.Mesh(geometry,materialFor(primitive,fallbackMaterialId,materialMap));
+  mesh.position.copy(v3(primitive.center));
+  const basis=basisForPrimitive(primitive);
+  mesh.setRotationFromMatrix(new THREE.Matrix4().makeBasis(basis.x,basis.y,basis.z));
+  mesh.name=primitive.name;
+  mesh.userData={TYPE:'RVM_PRIMITIVE',primitiveKind:'facet',sourceName:primitive.name,primitiveCode:11};
+  return mesh;
 }
 
 function createCylinder(primitive, fallbackMaterialId, materialMap) {

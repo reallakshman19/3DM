@@ -1,3 +1,4 @@
+import {facetBounds,facetPayload} from './rvm-facet-group.js';
 import { normalizeRvmMaterialId, rvmMaterialIdForNode } from './rvm-material-layer-contract.js';
 import { rvmPrimitiveCodeForKind } from './rvm-primitive-kind-contract.js';
 import { buildRvmPrimitiveTransform } from './rvm-axis-basis-policy.js';
@@ -23,6 +24,7 @@ const REVIEW_CONTAINER_CLOSE_BODY_MARKER = 2;
 const REVIEW_END_BODY_MARKER = 1;
 
 export const RVM_WRITER_PRIMITIVE_BODY_BUILDERS = new Map([
+  ['facet', (primitive, common) => concatBuffers([...common,facetPayload(primitive)])],
   ['cylinder', cylinderPrimitiveBody],
   ['box', boxPrimitiveBody],
   ['pyramid', pyramidPrimitiveBody],
@@ -32,6 +34,7 @@ export const RVM_WRITER_PRIMITIVE_BODY_BUILDERS = new Map([
 ]);
 
 export const RVM_WRITER_PRIMITIVE_LOCAL_BBOX_BUILDERS = new Map([
+  ['facet', facetBounds],
   ['cylinder', cylinderLocalBbox],
   ['box', boxLocalBbox],
   ['pyramid', pyramidLocalBbox],
@@ -190,7 +193,7 @@ function assertPrimitiveMaterial(primitive) {
   }
 }
 
-function localBboxForPrimitive(primitive) {
+export function localBboxForPrimitive(primitive) {
   const kind = String(primitive.kind || '');
   const buildBbox = RVM_WRITER_PRIMITIVE_LOCAL_BBOX_BUILDERS.get(kind);
   if (!buildBbox) {
@@ -264,7 +267,9 @@ function createChunkWriter() {
     for (let index = 0; index < 4; index += 1) {
       view.setUint32(index * 4, padded.charCodeAt(index), false);
     }
-    view.setUint32(16, offset + 24 + body.byteLength, false);
+    const nextOffset=offset+24+body.byteLength;
+    if(nextOffset>0xffffffff)throw Error('RVM exceeds uint32 chunk offset capacity');
+    view.setUint32(16, nextOffset, false);
     view.setUint32(20, REVIEW_CHUNK_HEADER_MARKER, false);
     append(header);
     append(body);

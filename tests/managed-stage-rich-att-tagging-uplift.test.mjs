@@ -66,7 +66,12 @@ assertContains(pipeBendAtt, "SOURCE_ELEMENT_ID := 'PIPE_10_TO_20'");
 assertContains(pipeBendAtt, "CENTERLINE_KIND := 'line'");
 assertContains(pipeBendAtt, "CENTERLINE_KIND := 'arc'");
 assertContains(pipeBendAtt, "START_X_MM := '0'");
-assertContains(pipeBendAtt, "END_X_MM := '1000'");
+// END-prefixed property names are grammar tokens in widely used native
+// RVM readers. The value must survive under the exact reversible alias.
+const endKey = 'ATTR_X_454E445F585F4D4D';
+assert.equal(Buffer.from(endKey.slice('ATTR_X_'.length), 'hex').toString('utf8'), 'END_X_MM');
+assertContains(pipeBendAtt, endKey + " := '1000'");
+assert.ok(!pipeBendAtt.split(/\r?\n/).some(line => /^\s*END[^\s]*\s*:=/.test(line)), 'No attribute line may be interpreted as an END block');
 assertContains(pipeBendAtt, "DIAMETER_MM := '100'");
 assertContains(pipeBendAtt, "RICH_DIAMETER_FIELD := 'OUTSIDE_DIAMETER_MM'");
 assertContains(pipeBendAtt, "RICH_BEND_RADIUS_FIELD := 'BEND_RADIUS_MM'");
