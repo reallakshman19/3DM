@@ -1,6 +1,6 @@
 {
   "schema": "ExportV2FamilyBboxVerification.v1",
-  "sourceRvm": "F:/CODE-4/3DMarkupTool/artifacts/managed-stage-rvm/AML78_export_v2_independent_new_core_full_support.rvm",
+  "sourceRvm": "F:/CODE-4/3DMarkupTool/artifacts/managed-stage-rvm/LARGE_export_v2_independent_new_core_full_support.rvm",
   "joinedRows": 3812,
   "familyBboxes": [
     {

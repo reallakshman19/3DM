@@ -4,7 +4,7 @@
     "schemaVersion": "browser-rvm-parser/v3",
     "mode": "browser-safe-rvm-scan",
     "parseFidelity": "PARTIAL_BINARY_PRIM_RECORDS_CPP_MAT3X4_WORLD_TRANSFORMED",
-    "fileName": "BM_CII_AML78_export_v2_safe_inputxml.rvm",
+    "fileName": "BM_CII_LARGE_export_v2_safe_inputxml.rvm",
     "byteLength": 673032,
     "printableStringCount": 4400,
     "rvmRecordCount": 7208,

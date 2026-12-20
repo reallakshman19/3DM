@@ -1,6 +1,6 @@
 {
   "schema": "ExportV2RichFamilyBboxVerification.v1",
-  "sourceStageModel": "F:/CODE-4/3DMarkupTool/artifacts/managed-stage-rvm/AML78_export_v2_rich_full_hierarchy_supports.stage-model.json",
+  "sourceStageModel": "F:/CODE-4/3DMarkupTool/artifacts/managed-stage-rvm/LARGE_export_v2_rich_full_hierarchy_supports.stage-model.json",
   "rows": [
     {
       "family": "elbow",

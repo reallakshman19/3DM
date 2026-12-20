@@ -15,10 +15,10 @@
   "reviewHierarchy": {
     "schema": "ManagedStageRvmReviewHierarchy.v1",
     "source": "profile.hierarchy.branch",
-    "rootName": "/AML-78-SYS-005-28-FEB-23_LATEST_INPUT",
-    "disciplineName": "/AML-78-SYS-005-28-FEB-23_LATEST_INPUT-CU-PI",
-    "pipingGroupName": "/AML-78-SYS-005-28-FEB-23_LATEST_INPUT-CU-PI-P",
-    "supportGroupName": "/AML-78-SYS-005-28-FEB-23_LATEST_INPUT-CU-PI-SUPPORTS"
+    "rootName": "/SAMPLE-LARGE-PIPE-SYSTEM_LATEST_INPUT",
+    "disciplineName": "/SAMPLE-LARGE-PIPE-SYSTEM_LATEST_INPUT-CU-PI",
+    "pipingGroupName": "/SAMPLE-LARGE-PIPE-SYSTEM_LATEST_INPUT-CU-PI-P",
+    "supportGroupName": "/SAMPLE-LARGE-PIPE-SYSTEM_LATEST_INPUT-CU-PI-SUPPORTS"
   },
   "payloadIssues": {
     "total": 0,

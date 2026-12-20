@@ -144,7 +144,7 @@ function groupNode(reviewName, type, componentClass, children) {
   };
 }
 
-// Resolves Review hierarchy names from source metadata so AML/BM_CII exports do not share a hardcoded root.
+// Resolves Review hierarchy names from source metadata so exports of different models do not share a hardcoded root.
 function resolveManagedStageReviewHierarchy(profile, options) {
   const optionPrefix = normalizeReviewPrefix(options.rvmRootName);
   const branchPrefix = reviewPrefixFromBranch(profile);

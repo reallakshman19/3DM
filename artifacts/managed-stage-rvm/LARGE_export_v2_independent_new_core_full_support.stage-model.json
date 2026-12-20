@@ -5,7 +5,7 @@
     "version": "20260630-rvm-stage-model-v1-hardening-1"
   },
   "source": {
-    "fileName": "AML78_export_v2_independent_new_core_full_support.rvm",
+    "fileName": "LARGE_export_v2_independent_new_core_full_support.rvm",
     "fileSize": 425632,
     "fileHash": "sha256-0ae2bdcda96c7716c62c467e4d7cdfa0b95321cdc6d72ff7d3037f2e324576e8",
     "units": "m",
