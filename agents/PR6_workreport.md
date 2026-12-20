@@ -28,3 +28,5 @@ PARTIAL (GEO-01–05). Direct parameter/mesh authoring is not BREP/CSG; qualifie
 - Evidence: https://drive.google.com/drive/folders/1Q_HAhRJo0Hvz9ibtXyuAK5YqgKlpIK0v ; live checkpoint and evidence receipt: https://docs.google.com/spreadsheets/d/1bOvI4ePx7P_4yBbsH6y482hrM2IVo8BXAcRxlopXEl0/edit#gid=251224
 
 - First GEO-06–10 CI: 256/256 suites and static build passed; Pages publish skipped. Browser provisioning failed on ubuntu26.04-x64 (Playwright did not support that runner). Pin test job to ubuntu-24.04 and retry actual Chromium; no production code or deployment change.
+
+- Chromium on pinned Ubuntu 24.04: 11 actual app journeys passed (including 372-body original BM CII GLB → RVM/ATT); mobile 390 px viewport failed overflow assertion, leaving cancel and reopen unexecuted. Correct wide unbroken written bounds/summary and mobile grid minimum, retain overflow diagnostics, retry. 256/256 suites + build passed; first screenshot and partial browser receipts retained in Actions artifact 17348248259.
