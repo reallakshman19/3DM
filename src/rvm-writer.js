@@ -45,8 +45,8 @@ export const RVM_WRITER_PRIMITIVE_LOCAL_BBOX_BUILDERS = new Map([
 
 export function writeRvm(exportModel, options = {}) {
   const writer = createChunkWriter();
-  writer.writeChunk('HEAD', headBody(), null);
-  writer.writeChunk('MODL', modelBody(), null);
+  writer.writeChunk('HEAD', headBody(exportModel.file), null);
+  writer.writeChunk('MODL', modelBody(exportModel.file), null);
   writeNode(writer, exportModel.root, options);
   for (const colorRecord of collectRvmColrMaterialRecords(exportModel)) {
     writer.writeChunk('COLR', colorBody(colorRecord), null);
@@ -67,22 +67,23 @@ function writeNode(writer, node, options = {}) {
   });
 }
 
-function headBody() {
+// `file` is optional: {program, user, project, name} of the model that was exported.
+function headBody(file = {}) {
   return concatBuffers([
     uint32Body(2),
-    rvmString('inputxml-rvm-standalone'),
+    rvmString(file.program || 'inputxml-rvm-standalone'),
     rvmEmptyString(),
     rvmString(new Date().toISOString()),
-    rvmString('Codex'),
+    rvmString(file.user || 'Codex'),
     rvmString('UTF-8')
   ]);
 }
 
-function modelBody() {
+function modelBody(file = {}) {
   return concatBuffers([
     uint32Body(1),
-    rvmString('INPUTXML'),
-    rvmString('INPUTXML_RVM_MODEL')
+    rvmString(file.project || 'INPUTXML'),
+    rvmString(file.name || 'INPUTXML_RVM_MODEL')
   ]);
 }
 

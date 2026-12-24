@@ -12,6 +12,7 @@ import {buildRvmPrimitiveTransform} from './rvm-axis-basis-policy.js';
 import {writeAtt} from './att-writer.js';
 import {inspectMaterialBoundary,operationSettings} from './geometry-material-operations.js';
 import {tessellateAsset,validateTessellation} from './geometry-solid-kernel.js';
+import {createReviewTree,reviewText} from './geometry-review-tree.js';
 
 export function geometryDocument(text){
  const source=String(text).trim().replace(/^\uFEFF/,'');
@@ -30,6 +31,7 @@ function optionsFrom(options){
  if(options.materialId==null)throw Error('Explicit material ID required (0 = viewer default)');
  if(options.profile==='all-facets'||options.tessellation)validateTessellation(options.tessellation);
  if(options.materialValidation)operationSettings(options.materialValidation);
+ if(options.file)options={...options,file:Object.fromEntries(Object.entries(options.file).map(([k,v])=>[k,reviewText(v)]))};
  return {...options,materialId:normalizeRvmMaterialId(options.materialId)};
 }
 function primitiveFor(entry,opts,name,meshCache,ledger){
@@ -73,9 +75,9 @@ export function placementRoundoffMm(primitive){
  return Math.hypot(...[0,1,2].map(i=>Math.abs(d[i+9])+magnitude.reduce((sum,v,j)=>sum+Math.abs(d[3*j+i])*v,0)));
 }
 export function buildGeometryRvmModel(doc,options){
- const opts=optionsFrom(options),{bodies,issues,occurrences}=analyzeSourceGeometry(doc),ledger=[...issues],children=[],meshCache=new WeakMap(),authority=new Map(occurrences.map(o=>[o.uid,o.sourceAuthority]));
+ const opts=optionsFrom(options),{bodies,issues,occurrences}=analyzeSourceGeometry(doc),ledger=[...issues],children=[],review=createReviewTree(doc,bodies,opts),meshCache=new WeakMap(),authority=new Map(occurrences.map(o=>[o.uid,o.sourceAuthority]));
  for(const entry of bodies){
-  const {uid,body,classification,attributes}=entry,name=nameFor(uid,body.id);
+  const {uid,body,classification,attributes}=entry,place=review.placeOf(uid,body),name=place?.name??nameFor(uid,body.id);
   if(!opts.roles.includes(body.role)){ledger.push({uid,bodyId:body.id,status:'excluded-role'});continue;}
   try{
    if(body.asset.resolution?.warning)ledger.push({uid,bodyId:body.id,status:'source-warning',message:String(body.asset.resolution.warning)});
@@ -85,15 +87,16 @@ export function buildGeometryRvmModel(doc,options){
    }
    const primitive=primitiveFor(entry,opts,name,meshCache,ledger);
    if(opts.placementToleranceMm!=null){const bound=placementRoundoffMm(primitive);if(bound>opts.placementToleranceMm)ledger.push({uid,bodyId:body.id,status:'source-warning',message:'Float32 placement roundoff bound exceeds configured tolerance; consider export rebase; body retained',placementRoundoffBoundMm:bound,toleranceMm:opts.placementToleranceMm});}
-   children.push({name,reviewName:name,material:opts.materialId,layer:'GEOMETRY',primitives:[primitive],children:[],attributes:{
-    ...scalarAttributes(attributes),SOURCE_UID:uid,BODY_ID:body.id,CLASSIFICATION:classification||'',BODY_ROLE:body.role,GEOMETRY_REF:body.geometryRef,GEOMETRY_PROVENANCE:body.provenance,SOURCE_GEOMETRY_AUTHORITY:authority.get(uid),...(primitive.windingReversedShells?{RVM_WINDING_REVERSED:primitive.windingReversedShells}:{})}});
+   const node={name,reviewName:name,material:opts.materialId,layer:'GEOMETRY',primitives:[primitive],children:[],attributes:{
+    ...scalarAttributes(attributes),SOURCE_UID:uid,BODY_ID:body.id,CLASSIFICATION:classification||'',BODY_ROLE:body.role,GEOMETRY_REF:body.geometryRef,GEOMETRY_PROVENANCE:body.provenance,SOURCE_GEOMETRY_AUTHORITY:authority.get(uid),...(primitive.windingReversedShells?{RVM_WINDING_REVERSED:primitive.windingReversedShells}:{})}};
+   if(place)place.add(node,primitive);else children.push(node);
    ledger.push({uid,bodyId:body.id,status:'written',geometryRef:body.geometryRef,reviewName:name,kind:primitive.kind,...(primitive.facetPrecision?{facetPrecision:primitive.facetPrecision}:{}),...(primitive.windingReversedShells?{reversedShells:primitive.windingReversedShells}:{})});
   }catch(error){ledger.push({uid,bodyId:body.id,status:'unresolved',message:error.message});}
  }
  const counts={};for(const row of ledger)counts[row.status]=(counts[row.status]||0)+1;
- const root={name:'GEOMETRY',reviewName:'GEOMETRY',material:opts.materialId,layer:'GEOMETRY',primitives:[],children,attributes:{GEOMETRY_SCHEMA:SCHEMA,FRAME,REBASE_MM:opts.originMm.join(','),PROFILE:opts.profile}};
+ children.push(...review.groups);const rootName=opts.file?.name||'GEOMETRY',root={name:rootName,reviewName:rootName,material:opts.materialId,layer:'GEOMETRY',primitives:[],children,attributes:{GEOMETRY_SCHEMA:SCHEMA,FRAME,REBASE_MM:opts.originMm.join(','),PROFILE:opts.profile}};
  const audit={schema:'geometry-rvm-audit/1',options:opts,counts,bodyCount:bodies.length,complete:!ledger.some(r=>!['written','excluded-role'].includes(r.status)),sourceCoverage:summarizeSourceCoverage(occurrences,bodies,ledger),ledger};
- return {root,audit};
+ return {root,audit,...(opts.file?{file:opts.file}:{})};
 }
 export function compileGeometryRvm(doc,options){
  const model=buildGeometryRvmModel(doc,options);
