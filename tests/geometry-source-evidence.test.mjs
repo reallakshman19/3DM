@@ -1,6 +1,7 @@
 import fs from 'node:fs';import assert from 'node:assert/strict';
 import {recordSourceEvidence} from '../src/geometry-source-evidence.js';
-import {geometryDocument,compileGeometryRvm} from '../src/geometry-rvm-compiler.js';
+import {compileGeometryRvm} from '../src/geometry-rvm-compiler.js';
+import {geometryDocument} from '../src/geometry-document.js';
 import {importGlbGeometry} from '../src/geometry-glb-import.js';
 import {facetPayload} from '../src/rvm-facet-group.js';
 const source=geometryDocument(fs.readFileSync(new URL('../samples/WT01_C2.uxml',import.meta.url)));

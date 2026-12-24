@@ -1,4 +1,5 @@
-import {compileGeometryRvm,geometryDocument} from './geometry-rvm-compiler.js';
+import {compileGeometryRvm} from './geometry-rvm-compiler.js';
+import {geometryDocument} from './geometry-document.js';
 import {scanRvmPrimitivePayloads} from './rvm-primitive-payload-decoder.js';
 import {computeConfiguredBoolean} from './geometry-boolean-dispatch.js';
 import {inspectMaterialBoundary} from './geometry-material-operations.js';
