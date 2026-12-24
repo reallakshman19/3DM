@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import http from 'node:http';
 import {chromium} from 'playwright';
-import {geometryDocument} from '../src/geometry-rvm-compiler.js';
+import {geometryDocument} from '../src/geometry-document.js';
 import {scanRvmPrimitivePayloads} from '../src/rvm-primitive-payload-decoder.js';
 import {bindWrittenGeometry} from '../src/geometry-written-identity.js';
 const converter=path.resolve('.'),editor=path.resolve(process.env.GEOMETRY_EDITOR_ROOT||'../GLB-PCF-2.5-Editor-work'),out=path.resolve('artifacts/geometry-browser/cross-app');await fs.mkdir(out,{recursive:true});

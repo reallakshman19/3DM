@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import {geometryDocument,compileGeometryRvm} from '../src/geometry-rvm-compiler.js';
+import {compileGeometryRvm} from '../src/geometry-rvm-compiler.js';
+import {geometryDocument} from '../src/geometry-document.js';
 import {nativeGeometryConflicts} from '../src/native-source-conflicts.js';
 const source=geometryDocument(fs.readFileSync(new URL('../samples/WT01_C2.uxml',import.meta.url),'utf8'));
 const c=source.components.find(x=>x.type==='PIPE'&&x.derived.engineeringGeometry.odMm>0),od=c.derived.engineeringGeometry.odMm;

@@ -3,7 +3,6 @@ import {selectFacetBudget} from './geometry-tessellation-budget.js';
 // deliberately separate; missing resolved geometry never becomes a guessed cylinder.
 import {hashText,SCHEMA,FRAME} from '../vendor/geometry-contract/geometry-contract.mjs';
 import {analyzeSourceGeometry,summarizeSourceCoverage} from './geometry-source-coverage.js';
-import {parseNativeUxmlXml} from './uxml-native-xml.js';
 import {normalizeRvmMaterialId} from './rvm-material-layer-contract.js';
 import {orientPhysicalMesh} from './rvm-physical-winding.js';
 import {facetPayload} from './rvm-facet-group.js';
@@ -14,13 +13,6 @@ import {inspectMaterialBoundary,operationSettings} from './geometry-material-ope
 import {tessellateAsset,validateTessellation} from './geometry-solid-kernel.js';
 import {createReviewTree,reviewText} from './geometry-review-tree.js';
 
-export function geometryDocument(text){
- const source=String(text).trim().replace(/^\uFEFF/,'');
- if(source.startsWith('<'))return parseNativeUxmlXml(source);
- const doc=JSON.parse(source);
- if(!Array.isArray(doc.components))throw Error('Geometry input requires components array');
- return doc;
-}
 const scalarAttributes=(source)=>Object.fromEntries(Object.entries(source||{}).filter(([k,v])=>['string','number','boolean'].includes(typeof v)&&!['GEOMETRY_REF','BODY_ID','SOURCE_UID','CLASSIFICATION','BODY_ROLE','GEOMETRY_PROVENANCE'].includes(k.toUpperCase())));
 const nameFor=(uid,id)=>'G_'+hashText(JSON.stringify([uid,id])).slice(0,32);
 function optionsFrom(options){

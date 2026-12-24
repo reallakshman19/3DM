@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {FRAME,IDENTITY_BASIS as basis,makeBody,envelope} from '../vendor/geometry-contract/geometry-contract.mjs';
-import {compileGeometryRvm,geometryDocument} from '../src/geometry-rvm-compiler.js';
+import {compileGeometryRvm} from '../src/geometry-rvm-compiler.js';
+import {geometryDocument} from '../src/geometry-document.js';
 import {scanRvmPrimitivePayloads} from '../src/rvm-primitive-payload-decoder.js';
 import {bindWrittenGeometry} from '../src/geometry-written-identity.js';
 import {createGeometryHistory,upsertGeometryBody,sourceBody,addBooleanResult} from '../src/geometry-workbench-model.js';

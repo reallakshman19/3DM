@@ -1,5 +1,6 @@
 import fs from 'node:fs';
-import {compileGeometryRvm,geometryDocument} from './src/geometry-rvm-compiler.js';
+import {compileGeometryRvm} from './src/geometry-rvm-compiler.js';
+import {geometryDocument} from './src/geometry-document.js';
 import {importGlbGeometry} from './src/geometry-glb-import.js';
 const [input,optionsFile,outputBase]=process.argv.slice(2);
 if(!input||!optionsFile||!outputBase){console.error('Usage: node scripts-geometry-export.mjs input.uxml options.json output-base');process.exit(2);}
